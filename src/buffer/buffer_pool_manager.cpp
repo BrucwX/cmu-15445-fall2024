@@ -353,7 +353,7 @@ auto BufferPoolManager::FlushPage(page_id_t page_id) -> bool {
     auto future = promise.get_future();
     disk_scheduler_->Schedule({true, frames_[page_table_[page_id]]->GetDataMut(), page_id, std::move(promise)});
     future.get();
-    frames_[page_table_[page_id]]->is_dirty_ = false;
+    //frames_[page_table_[page_id]]->is_dirty_ = false;
   }
   return true;
 }
