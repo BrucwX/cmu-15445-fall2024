@@ -36,7 +36,7 @@ ReadPageGuard::ReadPageGuard(page_id_t page_id, std::shared_ptr<FrameHeader> fra
   bpm_latch_->unlock();
 
   frame_->rwlatch_.lock_shared();
-  frame_->is_dirty_ = true;
+  //frame_->is_dirty_ = true;
 }
 
 /**
