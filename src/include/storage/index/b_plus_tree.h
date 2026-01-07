@@ -56,6 +56,7 @@ class Context {
   auto IsRootPage(page_id_t page_id) -> bool { return page_id == root_page_id_; }
 };
 
+
 #define BPLUSTREE_TYPE BPlusTree<KeyType, ValueType, KeyComparator>
 
 // Main class providing the API for the Interactive B+ Tree.
@@ -140,6 +141,37 @@ class BPlusTree {
    * @return PrintableNode
    */
   auto ToPrintableBPlusTree(page_id_t root_id) -> PrintableBPlusTree;
+
+  /**
+   * 使用二分查找进行键查找的函数
+   */
+  auto KeyBinarySearch(const BPlusTreePage *page, const KeyType &key) -> int;
+
+  /**
+   * insert时查找叶子结点中插入位置的函数
+   */
+  auto IndexBinarySearchLeaf(LeafPage *page, const KeyType &key) -> int;
+
+  /**
+   * 向左sibling结点借用键值的函数
+   */
+  void BorrowFromLeft(BPlusTreePage *page, BPlusTreePage *left_page, BPlusTreePage *parent_page, int index);
+
+  /**
+   * 向右sibling结点借用键值的函数
+   */
+  void BorrowFromRight(BPlusTreePage *page, BPlusTreePage *right_page, BPlusTreePage *parent_page, int index);
+
+  /**
+   * 与左sibling结点合并的函数
+   */
+  void MergeWithLeft(BPlusTreePage *page, BPlusTreePage *left_page, BPlusTreePage *parent_page, int index);
+
+  /**
+   * 与右sibling结点合并的函数
+   */
+  void MergeWithRight(BPlusTreePage *page, BPlusTreePage *right_page, BPlusTreePage *parent_page, int index);
+
 
   // member variable
   std::string index_name_;
