@@ -68,4 +68,5 @@ TEST(BPlusTreeTests, DISABLED_BasicScaleTest) {  // NOLINT
   }
   delete bpm;
 }
+
 }  // namespace bustub
