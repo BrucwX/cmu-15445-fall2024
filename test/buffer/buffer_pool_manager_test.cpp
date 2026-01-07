@@ -10,25 +10,25 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <filesystem>
-#include <random>
-#include <string>
-#include <cstring>
 #include <future>  // NOLINT
-#include <algorithm>
 #include <memory>
+#include <random>
 #include <set>
+#include <string>
 #include <thread>  // NOLINT
 #include <vector>
 
-#include "buffer/lru_k_replacer.h"
 #include "buffer/buffer_pool_manager.h"
-#include "storage/disk/disk_manager_memory.h"
-#include "storage/page/page_guard.h"
+#include "buffer/lru_k_replacer.h"
 #include "common/exception.h"
+#include "storage/disk/disk_manager_memory.h"
 #include "storage/disk/disk_scheduler.h"
+#include "storage/page/page_guard.h"
 
 #include "gtest/gtest.h"
 
@@ -777,6 +777,5 @@ TEST(BufferPoolManagerTest, IsDirtyAfterFlushTest) {
 
   disk_manager->ShutDown();
 }
-
 
 }  // namespace bustub
