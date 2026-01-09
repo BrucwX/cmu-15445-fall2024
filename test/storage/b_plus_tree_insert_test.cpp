@@ -39,17 +39,23 @@ TEST(BPlusTreeTests, BasicInsertTest) {
 
   int64_t key = 42;
   int64_t value = key & 0xFFFFFFFF;
-  rid.Set(static_cast<int32_t>(key), value);
+  // 设置 叶节点value
+  rid.Set(static_cast<int32_t>(key), value); 
+  // 设置 叶节点key
   index_key.SetFromInteger(key);
+  // 插入
   tree.Insert(index_key, rid);
 
   auto root_page_id = tree.GetRootPageId();
   auto root_page_guard = bpm->ReadPage(root_page_id);
   auto root_page = root_page_guard.As<BPlusTreePage>();
+  // 根页面存在
   ASSERT_NE(root_page, nullptr);
+  // 根页面是叶节点
   ASSERT_TRUE(root_page->IsLeafPage());
 
   auto root_as_leaf = root_page_guard.As<BPlusTreeLeafPage<GenericKey<8>, RID, GenericComparator<8>>>();
+  // 根页面大小为1
   ASSERT_EQ(root_as_leaf->GetSize(), 1);
   ASSERT_EQ(comparator(root_as_leaf->KeyAt(0), index_key), 0);
 
@@ -69,7 +75,8 @@ TEST(BPlusTreeTests, InsertTest1NoIterator) {
   BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, 2, 3);
   GenericKey<8> index_key;
   RID rid;
-
+  
+  // 插入5个key
   std::vector<int64_t> keys = {1, 2, 3, 4, 5};
   for (auto key : keys) {
     int64_t value = key & 0xFFFFFFFF;

@@ -143,14 +143,16 @@ class BPlusTree {
   auto ToPrintableBPlusTree(page_id_t root_id) -> PrintableBPlusTree;
 
   /**
-   * 使用二分查找进行键查找的函数
+   *  LeafPage二分查找 
    */
-  auto KeyBinarySearch(const BPlusTreePage *page, const KeyType &key) -> int;
+  auto LeafPageKeyBinarySearch(const LeafPage *page_leaf, const KeyType &key) -> int;
 
   /**
-   * insert时查找叶子结点中插入位置的函数
+   *  InternalPage二分查找
    */
-  auto IndexBinarySearchLeaf(LeafPage *page, const KeyType &key) -> int;
+  auto InternalPageKeyBinarySearch(const InternalPage *page_internal, const KeyType &key) -> int;
+
+  //auto Insert2Child(BPlusTreePage *page, )
 
   /**
    * 向左sibling结点借用键值的函数
@@ -180,6 +182,7 @@ class BPlusTree {
   std::vector<std::string> log;  // NOLINT
   int leaf_max_size_;
   int internal_max_size_;
+  // 因为root页面id可能会变, 用一个变量专门存root页面id
   page_id_t header_page_id_;
 };
 

@@ -101,21 +101,32 @@ TEST(BPlusTreeTests, BasicInsertTest) {
   GenericKey<8> index_key;
   RID rid;
 
+  // 1. 插入单个键值对
   int64_t key = 42;
   int64_t value = key & 0xFFFFFFFF;
   rid.Set(static_cast<int32_t>(key), value);
   index_key.SetFromInteger(key);
   tree.Insert(index_key, rid);
 
+  // 2. 获取根页面
   auto root_page_id = tree.GetRootPageId();
   auto root_page_guard = bpm->ReadPage(root_page_id);
   auto root_page = root_page_guard.As<BPlusTreePage>();
-  ASSERT_NE(root_page, nullptr);
-  ASSERT_TRUE(root_page->IsLeafPage());
 
+  // 3. 验证页面有效性
+  ASSERT_NE(root_page, nullptr);  // ✓ 页面存在
+
+  // 4. 验证树结构
+  ASSERT_TRUE(root_page->IsLeafPage());  // ✓ 单节点树，根即叶子
+
+  // 5. 类型转换
   auto root_as_leaf = root_page_guard.As<BPlusTreeLeafPage<GenericKey<8>, RID, GenericComparator<8>>>();
-  ASSERT_EQ(root_as_leaf->GetSize(), 1);
-  ASSERT_EQ(comparator(root_as_leaf->KeyAt(0), index_key), 0);
+
+  // 6. 验证数据数量
+  ASSERT_EQ(root_as_leaf->GetSize(), 1);  // ✓ 包含1个元素
+
+  // 7. 验证数据内容
+  ASSERT_EQ(comparator(root_as_leaf->KeyAt(0), index_key), 0);  // ✓ 键值正确
 
   delete bpm;
 }
@@ -133,7 +144,8 @@ TEST(BPlusTreeTests, InsertTest1NoIterator) {
   BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, 2, 3);
   GenericKey<8> index_key;
   RID rid;
-
+  
+  // 插入5个key
   std::vector<int64_t> keys = {1, 2, 3, 4, 5};
   for (auto key : keys) {
     int64_t value = key & 0xFFFFFFFF;

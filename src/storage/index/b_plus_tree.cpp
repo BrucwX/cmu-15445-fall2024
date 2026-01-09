@@ -23,7 +23,7 @@ BPLUSTREE_TYPE::BPlusTree(std::string name, page_id_t header_page_id, BufferPool
 INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::IsEmpty() const -> bool {
   ReadPageGuard guard = bpm_->ReadPage(header_page_id_);
-  auto root_page = guard.AsMut<BPlusTreeHeaderPage>();
+  auto root_page = guard.As<BPlusTreeHeaderPage>();
   return root_page->root_page_id_ == INVALID_PAGE_ID;
 }
 
@@ -38,8 +38,28 @@ auto BPLUSTREE_TYPE::IsEmpty() const -> bool {
 INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result) -> bool {
   // Declaration of context instance.
+  if ( IsEmpty() ) {
+    return false;
+  }
+
   Context ctx;
-  (void)ctx;
+  ctx.root_page_id_ = GetRootPageId();
+  auto r_guard = bpm_->ReadPageGuard(ctx.root_page_id_);
+  ctx.read_set_.push_back( r_guard );
+  // 这里得到的是指针
+  auto tree_page = r_guard.As<BPlusTreePage>();
+
+  while( !tree_page->IsLeafPage() ){
+    int nex_lev_idx = InternalPageKeyBinarySearch(tree_page, key);
+    if( nex_lev_idx < 1 ){
+      return false;
+    }
+
+    auto tree_in_page = static_cast<InternalPage *>(tree_page); 
+    page_id_t page_id = tree_in_page->ValueAt(nex_lev_idx);
+  }
+
+
   return false;
 }
 
@@ -105,22 +125,67 @@ auto BPLUSTREE_TYPE::Begin(const KeyType &key) -> INDEXITERATOR_TYPE { return IN
 INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::End() -> INDEXITERATOR_TYPE { return INDEXITERATOR_TYPE(); }
 
-
-
-/**
-  * 使用二分查找进行键查找的函数
-  */
-auto KeyBinarySearch(const BPlusTreePage *page, const KeyType &key) -> int{
-  
-}
-
-
-
 /**
  * @return Page id of the root of this tree
  */
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::GetRootPageId() -> page_id_t { return 0; }
+auto BPLUSTREE_TYPE::GetRootPageId() -> page_id_t {
+  ReadPageGuard guard = bpm_->ReadPage(header_page_id_);
+  auto root_page = guard.As<BPlusTreeHeaderPage>();
+  return root_page->root_page_id_;
+}
+
+
+/*****************************************************************************
+ * 辅助函数
+ *****************************************************************************/
+/*
+*  l是最大的key_idx 
+*  满足 key_array_[key_idx] <= key
+*  叶节点:最后返回的是-1 说明key比所有值都小
+*  叶节点:最后返回的是n 说明key比所有值都大 
+*/
+INDEX_TEMPLATE_ARGUMENTS
+auto LeafPageKeyBinarySearch(const LeafPage *page_leaf, const KeyType &key) -> int{
+  int l = -1 , r =  = page->GetSize() , m = -100;
+  while( (l+1) < r) {
+    m = l + (r-l)/2;
+    if( comparator_( page_leaf.KeyAt(m) , key ) <= 0 ) {
+      l = m;
+    } else {
+      r = m;
+    }
+  }
+  return l;
+}
+
+/*
+*  l是最大的key_idx 
+*  满足 key_array_[key_idx] <= key
+*  内节点:最后返回的是0 说明key比所有值都小
+*  内节点:最后返回的是n 说明key比所有值都大 
+*/
+INDEX_TEMPLATE_ARGUMENTS
+auto InternalPageKeyBinarySearch(const InternalPage *page_internal, const KeyType &key) -> int{
+  int l = 0 , r = page->GetSize(), m = -100;
+  while( (l+1) < r) {
+    m = l + (r-l)/2;
+    if( comparator_( page_internal.KeyAt(m) , key ) <= 0 ) {
+      l = m;
+    } else {
+      r = m;
+    }
+  }  
+  return l;
+}
+
+/*
+* 向左sibling结点借用键值的函数
+*/
+void BorrowFromLeft(BPlusTreePage *page, BPlusTreePage *left_page, BPlusTreePage *parent_page, int index){
+  ;
+}
+
 
 template class BPlusTree<GenericKey<4>, RID, GenericComparator<4>>;
 
