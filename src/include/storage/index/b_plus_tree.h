@@ -173,6 +173,9 @@ class BPlusTree {
 
   // 叶节点插入值
   auto InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertResult;
+  
+  // 父(内)节点插入值
+  auto InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertResult;
 
   // 乐观锁插入
   auto InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertResult;
