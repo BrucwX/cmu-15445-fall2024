@@ -179,6 +179,21 @@ auto InternalPageKeyBinarySearch(const InternalPage *page_internal, const KeyTyp
   return l;
 }
 
+// 叶节点插入值
+auto Insert_in_leaf(LeafPage *L, const KeyType &key, const ValueType &value){
+  int r = L->GetSize()-1 ;
+  int l = LeafPageKeyBinarySearch(L , key);
+
+  for(int i = r ; i > l ; i--){
+    L->key_array_[i+1] = L->key_array_[i]; 
+    L->rid_array_[i+1] = L->rid_array_[i];
+  }
+
+  L->key_array_[l] = key; 
+  L->rid_array_[l] = value;
+
+}
+
 /*
 * 向左sibling结点借用键值的函数
 */
