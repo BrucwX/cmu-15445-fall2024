@@ -62,8 +62,27 @@ class Context {
 // Main class providing the API for the Interactive B+ Tree.
 INDEX_TEMPLATE_ARGUMENTS
 class BPlusTree {
+  // 注意类模板中的ValueType是叶子结点的值类型，内部节点的值类型为page_id_t
   using InternalPage = BPlusTreeInternalPage<KeyType, page_id_t, KeyComparator>;
   using LeafPage = BPlusTreeLeafPage<KeyType, ValueType, KeyComparator>;
+  
+  struct SplitResult{
+    KeyType key_;
+    page_id_t value_;
+  };
+
+  struct SplitResultPair {
+    SplitResult left_;
+    SplitResult right_;
+  };
+
+  enum class InsertResult : int {
+    SUCCESS = 0,
+    DUPLICATE_KEY = 1,
+    TREE_FULL = 2,
+    FALSE = 3
+  };
+
 
  public:
   explicit BPlusTree(std::string name, page_id_t header_page_id, BufferPoolManager *buffer_pool_manager,
@@ -142,38 +161,30 @@ class BPlusTree {
    */
   auto ToPrintableBPlusTree(page_id_t root_id) -> PrintableBPlusTree;
 
-  /**
-   *  LeafPage二分查找 
-   */
+
+  // LeafPage二分查找 
   auto LeafPageKeyBinarySearch(const LeafPage *page_leaf, const KeyType &key) -> int;
 
-  /**
-   *  InternalPage二分查找
-   */
+  // InternalPage二分查找
   auto InternalPageKeyBinarySearch(const InternalPage *page_internal, const KeyType &key) -> int;
 
-  //auto Insert2Child(BPlusTreePage *page, )
+  // 插入空树
+  auto InsertEmptyTree(const KeyType &key, const ValueType &value) -> InsertResult;
 
-  /**
-   * 向左sibling结点借用键值的函数
-   */
-  void BorrowFromLeft(BPlusTreePage *page, BPlusTreePage *left_page, BPlusTreePage *parent_page, int index);
+  // 叶节点插入值
+  auto InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertResult;
 
-  /**
-   * 向右sibling结点借用键值的函数
-   */
-  void BorrowFromRight(BPlusTreePage *page, BPlusTreePage *right_page, BPlusTreePage *parent_page, int index);
+  // 乐观锁插入
+  auto InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertResult;
 
-  /**
-   * 与左sibling结点合并的函数
-   */
-  void MergeWithLeft(BPlusTreePage *page, BPlusTreePage *left_page, BPlusTreePage *parent_page, int index);
+  // 悲观锁插入
+  auto InsertPessimistic(const KeyType &key, const ValueType &value) -> InsertResult;
+  
+  // 分裂叶节点 
+  auto SplitLeafPage(Context &ctx,LeafPage *L,const int &idx, const KeyType &key, const ValueType &value) -> SplitResultPair;
 
-  /**
-   * 与右sibling结点合并的函数
-   */
-  void MergeWithRight(BPlusTreePage *page, BPlusTreePage *right_page, BPlusTreePage *parent_page, int index);
-
+  // 分裂叶节点 
+  auto SplitInternalPage(Context &ctx,const KeyType &key, const page_id_t &value) -> SplitResultPair;
 
   // member variable
   std::string index_name_;
