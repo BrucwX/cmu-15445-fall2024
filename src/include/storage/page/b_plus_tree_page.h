@@ -57,9 +57,6 @@ class BPlusTreePage {
   void SetMaxSize(int max_size);
   auto GetMinSize() const -> int;
   
-  //std::shared_ptr<BPlusTreePage> parent;
-  page_id_t parent_page_id_{INVALID_PAGE_ID};
-
  private:
   // Member variables, attributes that both internal and leaf page share
   IndexPageType page_type_ __attribute__((__unused__));

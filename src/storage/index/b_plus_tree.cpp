@@ -4,6 +4,7 @@
 #include <vector>
 #include "common/config.h"
 #include "storage/index/b_plus_tree_debug.h"
+#include "storage/page/b_plus_tree_header_page.h"
 #include "storage/page/b_plus_tree_page.h"
 #include "storage/page/page_guard.h"
 
@@ -101,24 +102,25 @@ auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result
  */
 INDEX_TEMPLATE_ARGUMENTS
 auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value) -> bool {
-  InsertResult ir = InsertEmptyTree(key,value);
+  InsertStatus ir = InsertEmptyTree(key,value);
   // 成功插入空树
-  if ( ir == InsertResult::SUCCESS ) {
+  if ( ir == InsertStatus::SUCCESS ) {
     return true;
   }
-  ir = InsertOptimistic(key,value);
+
   // 乐观锁插入成功
-  if ( ir == InsertResult::SUCCESS ) {
+  ir = InsertOptimistic(key,value);
+  if ( ir == InsertStatus::SUCCESS ) {
     return true ;
   }
   // 乐观锁失败 有重复Key
-  if ( ir == InsertResult::DUPLICATE_KEY ) {
+  if ( ir == InsertStatus::DUPLICATE_KEY ) {
     return false;
   }
 
   ir = InsertPessimistic(key,value);
   // 悲观锁插入成功
-  return static_cast<bool>(ir == InsertResult::SUCCESS);
+  return static_cast<bool>(ir == InsertStatus::SUCCESS);
 }
 
 /*****************************************************************************
@@ -133,9 +135,19 @@ auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value) -> bool 
  */
 INDEX_TEMPLATE_ARGUMENTS
 void BPLUSTREE_TYPE::Remove(const KeyType &key) {
-  // Declaration of context instance.
-  Context ctx;
-  (void)ctx;
+  // 能不能直接把整个树给删除
+  DeleteStatus ds = DeleteRooTLeaf(key);
+  if( ds == DeleteStatus::SUCCESS ){
+    return;
+  }
+  // 乐观锁删除
+  ds = DeleteOptimistic(key);
+  // 删除成功 或者 删除的是不存在的key 都返回
+  if( (ds == DeleteStatus::SUCCESS)||(ds == DeleteStatus::UNEXIST_KEY) ){
+    return;
+  }
+  // 悲观锁删除
+  ds = DeletePessimistic(key);
 }
 
 /*****************************************************************************
@@ -177,7 +189,120 @@ auto BPLUSTREE_TYPE::GetRootPageId() -> page_id_t {
 
 
 /*****************************************************************************
- * 辅助函数
+ * 叶节点查找辅助函数
+ *****************************************************************************/
+// 乐观查找
+INDEX_TEMPLATE_ARGUMENTS
+void BPLUSTREE_TYPE::FindLeafOptimistic(Context &ctx, LeafPage *L, const KeyType &key){
+  
+  // header page 上 写锁
+  ctx.header_page_ = std::make_optional( bpm_->WritePage(header_page_id_) );
+  // 取 root 页面 id
+  ctx.root_page_id_  = ctx.header_page_->AsMut<BPlusTreeHeaderPage>()->root_page_id_;
+  // 相关常量定义
+  int idx = -1;
+  const BPlusTreePage *tree_page = nullptr;
+  const InternalPage *tree_in_page = nullptr;
+  LeafPage *tree_le_page = nullptr;
+  page_id_t page_id = ctx.root_page_id_;
+  
+  // 根页面加读锁
+  ctx.read_set_.push_back( bpm_->ReadPage(page_id) );
+  tree_page = ctx.read_set_.back().As<BPlusTreePage>();
+  // 若为叶节点 在父节点加读锁的情况下 升级为写锁
+  if( tree_page->IsLeafPage() ){
+    ctx.read_set_.pop_back();
+    ctx.write_set_.push_back(  bpm_->WritePage(page_id));
+    tree_page = ctx.write_set_.back().As<BPlusTreePage>();
+    tree_le_page = ctx.write_set_.back().AsMut<LeafPage>();
+  }
+  // header page 去写锁
+  ctx.header_page_ = std::nullopt;
+
+  // 搜索叶节点
+  while (!tree_page->IsLeafPage()) {
+    tree_in_page = static_cast<const InternalPage *>(tree_page);
+    // k[idx] <= key < k[idx+1] , 内部节点范围 [1,m];
+    idx = InternalPageKeyBinarySearch(tree_in_page, key);
+    // 取child节点页面id
+    page_id = tree_in_page->ValueAt(idx);
+    // 给child节点加读锁
+    ctx.read_set_.push_back(bpm_->ReadPage(page_id));
+    tree_page = ctx.read_set_.back().As<BPlusTreePage>();
+    // 若为叶节点 在父节点加读锁的情况下 升级为写锁
+    if( tree_page->IsLeafPage() ){
+      ctx.read_set_.pop_back();
+      ctx.write_set_.push_back(  bpm_->WritePage(page_id));
+      tree_page = ctx.write_set_.back().As<BPlusTreePage>();
+      tree_le_page = ctx.write_set_.back().AsMut<LeafPage>();
+    }
+    // 父节点去读锁
+    ctx.read_set_.pop_front();
+  }
+
+  L = tree_le_page;
+}
+
+// 悲观查找
+INDEX_TEMPLATE_ARGUMENTS
+void BPLUSTREE_TYPE::FindLeafPessimistic(Context &ctx, LeafPage *L, const KeyType &key, const SafeCheckFn &is_safe,const SafeCheckFn &root_is_safe){
+  // header page 上 写锁
+  ctx.header_page_ = std::make_optional( bpm_->WritePage(header_page_id_) );
+  // 取 root 页面 id
+  ctx.root_page_id_  = ctx.header_page_->AsMut<BPlusTreeHeaderPage>()->root_page_id_;
+  // 相关常量定义
+  int idx = -1;
+  BPlusTreePage *tree_page = nullptr;
+  InternalPage *tree_in_page = nullptr;
+  LeafPage *tree_le_page = nullptr;
+  page_id_t page_id = ctx.root_page_id_;
+
+  // 根页面加写锁
+  ctx.write_set_.push_back( bpm_->WritePage(page_id) );
+  tree_page = ctx.write_set_.back().AsMut<BPlusTreePage>();
+  ctx.wdeq_page_id_.push_back(page_id);
+
+  // 根页面没有删除的可能 header_page 去写锁
+  if( root_is_safe( tree_page ) ) {
+     ctx.header_page_ = std::nullopt;
+  }
+  // 根页面 为叶节点
+  if( tree_page->IsLeafPage() ){
+    tree_le_page = static_cast<LeafPage *>(tree_page);
+  }
+  // 寻找叶节点
+  while ( !tree_page->IsLeafPage() ) {
+    // 转内节点
+    tree_in_page = static_cast<InternalPage *>(tree_page);
+    // 找页面id
+    // k[idx] <= key < k[idx+1]
+    idx = InternalPageKeyBinarySearch(tree_in_page, key);
+    page_id = tree_in_page->ValueAt(idx);
+    // 给新页 加写锁
+    ctx.write_set_.push_back( bpm_->WritePage(page_id) );
+    ctx.wdeq_page_id_.push_back(page_id);
+    // 取新页
+    tree_page = ctx.write_set_.back().AsMut<BPlusTreePage>();
+    if( tree_page->IsLeafPage() ){
+      tree_le_page = static_cast<LeafPage *>(tree_page);
+    }
+    // 新页是安全的
+    if( is_safe( tree_page ) ){
+       while (ctx.write_set_.size() > 1) {
+        ctx.write_set_.pop_front();
+        ctx.wdeq_page_id_.pop_front();
+       }
+       if( ctx.header_page_.has_value() ){
+        ctx.header_page_ = std::nullopt;
+       }
+    }
+  }
+
+  L = tree_le_page;
+}
+
+/*****************************************************************************
+ * 树节点内部查找辅助函数
  *****************************************************************************/
 /*
 *  返回l , k[l] <= key , k[l+1] > key
@@ -225,9 +350,12 @@ auto BPLUSTREE_TYPE::InternalPageKeyBinarySearch(const InternalPage *page_intern
   return l;
 }
 
+/*****************************************************************************
+ * 插入辅助函数
+ *****************************************************************************/
 // 插入空树 B树高度是1的情况下 只有叶节点 没有内部节点
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertEmptyTree(const KeyType &key, const ValueType &value) -> InsertResult{
+auto BPLUSTREE_TYPE::InsertEmptyTree(const KeyType &key, const ValueType &value) -> InsertStatus{
   // header_page 写锁 , 因为是空树 必修改 
   WritePageGuard header_guard = bpm_->WritePage(header_page_id_);
   auto header_page = header_guard.AsMut<BPlusTreeHeaderPage>();
@@ -245,20 +373,20 @@ auto BPLUSTREE_TYPE::InsertEmptyTree(const KeyType &key, const ValueType &value)
     leaf_page->SetValueAt(0, value);
     // 修改 header_page 里面的 root_page_id
     header_page->root_page_id_ = page_id;
-    return InsertResult::SUCCESS;
+    return InsertStatus::SUCCESS;
   }
 
-  return InsertResult::FALSE;
+  return InsertStatus::FALSE;
 }
 
 // 叶节点插入值 , 遇到重复值返回失败
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertResult{
+auto BPLUSTREE_TYPE::InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertStatus{
   
   int m = L->GetSize();
   // 如果已经满
   if( m == L->GetMaxSize() ) {
-    return InsertResult::TREE_FULL;
+    return InsertStatus::TREE_FULL;
   }
 
   int r = m-1 ;
@@ -268,7 +396,7 @@ auto BPLUSTREE_TYPE::InsertInLeaf(LeafPage *L, const KeyType &key, const ValueTy
   // 若 l<0 key 一定不存在
   // 这个key 已经存在了 插入失败 , 
   if( ( l>=0 ) && (comparator_(L->KeyAt(l) , key)==0)  ) {
-    return InsertResult::DUPLICATE_KEY;
+    return InsertStatus::DUPLICATE_KEY;
   }
   
   // 说明 L.key[l] < key < L.key[l+1] 或者 key < L.key[l+1] , l==-1
@@ -288,12 +416,12 @@ auto BPLUSTREE_TYPE::InsertInLeaf(LeafPage *L, const KeyType &key, const ValueTy
   L->SetValueAt(l, value);
 
 
-  return InsertResult::SUCCESS;
+  return InsertStatus::SUCCESS;
 }
 
 // 乐观锁 默认插入过程中不会改变结构
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertResult{
+auto BPLUSTREE_TYPE::InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertStatus{
   Context ctx;
   // HeaderPage 加写锁
   ctx.header_page_ = std::make_optional(bpm_->WritePage(header_page_id_))  ;
@@ -351,7 +479,7 @@ auto BPLUSTREE_TYPE::InsertOptimistic(const KeyType &key, const ValueType &value
 
 // 悲观锁
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &value) -> InsertResult{
+auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &value) -> InsertStatus{
   Context ctx;
 
   // header_page 加写锁
@@ -400,7 +528,7 @@ auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &valu
   // k[ idx ] <= key < k[ idx+1 ]
   idx = LeafPageKeyBinarySearch(tree_le_page , key);
   if( (idx >= 0) && comparator_( tree_le_page->KeyAt(idx) ,key ) == 0 ) {
-    return InsertResult::DUPLICATE_KEY;
+    return InsertStatus::DUPLICATE_KEY;
   }
 
   // k[ idx ] < key < k[ idx+1 ]
@@ -408,28 +536,28 @@ auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &valu
   idx++;
 
   // Split叶节点
-  SplitResultPair res = SplitLeafPage(ctx ,tree_le_page, idx, key, value);
+  InsertResultPair res = SplitLeafPage(ctx ,tree_le_page, idx, key, value);
   KeyType k2 = res.right_.key_;
   page_id_t p2 = res.right_.value_;
 
   // 插入父节点
   while( !ctx.write_set_.empty() ){
-    InsertResult ir = InsertInParent(ctx, k2, p2);
+    InsertStatus ir = InsertInParent(ctx, k2, p2);
     // 需要分裂
-    if( ir == InsertResult::TREE_FULL){
+    if( ir == InsertStatus::TREE_FULL){
       res = SplitInternalPage(ctx , k2, p2);
       k2 = res.right_.key_;
       p2 = res.right_.value_;
     }
   }
 
-  return InsertResult::SUCCESS;
+  return InsertStatus::SUCCESS;
 }
 
 // 分裂叶节点 idx为应该插入的位置  
 // 如0:1 1:2 2:5 插入 3 插入位置是2 
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const int &idx, const KeyType &key, const ValueType &value) -> SplitResultPair{
+auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const int &idx, const KeyType &key, const ValueType &value) -> InsertResultPair{
   // 输入叶面的id
   page_id_t page_id1 = ctx.write_set_.back().GetPageId();
   // 计算叶面大小
@@ -521,16 +649,16 @@ auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const 
 
 // 父(内)节点插入值
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertResult{
+auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertStatus{
   //page_id_t page_id = ctx.write_set_.back().GetPageId();
   auto *tree_in_page = ctx.write_set_.back().AsMut<InternalPage>();
   
   int m = tree_in_page->GetSize();
   // 如果已经满
   if( m == tree_in_page->GetMaxSize() ) {
-    return InsertResult::TREE_FULL;
+    return InsertStatus::TREE_FULL;
   }
-  int r = m-1 ;
+  int r = m ; // 内点 范围是 [1,m] 右边界是m
   // 这里不应该存在相等，假如有相等说明重复插入，乐观锁应该返回失败
   int l = InternalPageKeyBinarySearch(tree_in_page, key);
   // 说明 L.key[l] < key < L.key[l+1] 或者 key < L.key[l+1] , l==0
@@ -551,12 +679,12 @@ auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const KeyType &key,const page_i
   ctx.write_set_.pop_back();
 
 
-  return InsertResult::SUCCESS;
+  return InsertStatus::SUCCESS;
 }
 
 // 分裂内节点
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx, const KeyType &key, const page_id_t &value) -> SplitResultPair{
+auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx, const KeyType &key, const page_id_t &value) -> InsertResultPair{
   page_id_t page_id1 = ctx.write_set_.back().GetPageId();
   auto *tree_in_page1 = ctx.write_set_.back().AsMut<InternalPage>();
   // 计算内面大小
@@ -661,6 +789,321 @@ auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx, const KeyType &key, const p
 
   return { {k1 , page_id1} , {k2 , page_id2} };
 }
+
+/*****************************************************************************
+ * 删除辅助函数
+ *****************************************************************************/
+
+ // 删除根节点
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::DeleteRooTLeaf(const KeyType &key) -> DeleteStatus{
+  Context ctx;
+  // 取header 页面 ，从中取根节点页面id
+  ctx.header_page_ = std::make_optional(bpm_->WritePage(header_page_id_));
+  auto header_page = ctx.header_page_->AsMut<BPlusTreeHeaderPage>();
+  ctx.root_page_id_ =  header_page->root_page_id_;
+  // 树空 删除不存在的key
+  if( ctx.root_page_id_ == INVALID_PAGE_ID){
+    return DeleteStatus::UNEXIST_KEY;
+  }
+  // 取根页面
+  ctx.write_set_.push_back( bpm_->WritePage(ctx.root_page_id_) );
+  auto tree_page = ctx.write_set_.back().AsMut<BPlusTreePage>();
+  
+  // 根页面是叶节点
+  if( (tree_page->IsLeafPage())   ){
+    auto tree_le_page = static_cast<LeafPage *>(tree_page);
+    // k[idx] <= key < k[idx+1]
+    // idx \in [-1 , m-1]
+    int idx = LeafPageKeyBinarySearch(tree_le_page, key);
+    // 找不到说明没有要删的key
+    if( (idx < 0) || ( comparator_(tree_le_page->KeyAt(idx),key) != 0)  ) {
+      return DeleteStatus::UNEXIST_KEY;
+    }
+    int m = tree_le_page->GetSize()-1;
+    // 移动删除
+    for (int i = idx; i < m ; i++) {
+      tree_le_page->SetKeyAt( i , tree_le_page->KeyAt(i+1) );
+      tree_le_page->SetValueAt(i, tree_le_page->ValueAt(i+1));
+    }
+    // 修改叶节点大小
+    tree_le_page->SetSize(m);
+
+    if(m == 0){
+      // 从根节点中删除key , 并且要记得在缓存区里面删除
+      tree_le_page->SetSize(0);
+      bpm_->DeletePage(header_page->root_page_id_);
+      header_page->root_page_id_ = INVALID_PAGE_ID;
+      return DeleteStatus::SUCCESS;
+    }
+  }
+
+  return DeleteStatus::FALSE;
+}
+
+// 在叶节点中删除 尝试删除
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::DeleteInLeaf(LeafPage *L, const KeyType &key) -> DeleteStatus{
+  
+  if( L->GetSize() == L->GetMinSize() ){
+    return DeleteStatus::BELOW_MIN;
+  }
+  // k[idx] <= key < k[idx+1]
+  // idx \in [-1 , m-1]
+  int idx = LeafPageKeyBinarySearch(L, key);
+  // 找不到说明没有要删的key
+  if( (idx < 0) || ( comparator_(L->KeyAt(idx),key) != 0)  ) {
+    return DeleteStatus::UNEXIST_KEY;
+  }
+
+  DeleteDirect(L, idx);
+
+  return DeleteStatus::SUCCESS;
+}
+
+// 在B树中直接删除 , 需要输入删除的位置
+INDEX_TEMPLATE_ARGUMENTS
+void BPLUSTREE_TYPE::DeleteDirect(BPlusTreePage *bp, const int &idx)  {
+
+  if( bp->IsLeafPage() ){
+    auto *l1 = static_cast<LeafPage *>(bp);
+    // 先在L中删除 key
+    int m1 = l1->GetSize()-1;
+    for (int i = idx; i < m1 ; i++) {
+      l1->SetKeyAt( i , l1->KeyAt(i+1) );
+      l1->SetValueAt(i, l1->ValueAt(i+1));
+    }
+    l1->SetSize(m1);
+  } else {
+    auto *ip1 = static_cast<InternalPage *>(bp);
+    int m1 = ip1->GetSize()-1;
+    for (int i = idx; i < m1 ; i++) {
+      ip1->SetKeyAt( i , ip1->KeyAt(i+1) );
+      ip1->SetValueAt(i, ip1->ValueAt(i+1));
+    }
+    ip1->SetSize(m1);
+  }
+
+}
+
+// 乐观锁删除
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::DeleteOptimistic(const KeyType &key) -> DeleteStatus{
+  Context ctx;
+  LeafPage *tree_le_page = nullptr;
+  // 以乐观锁方式找到叶节点
+  FindLeafOptimistic(ctx, tree_le_page, key);
+  // 删除叶节点
+  return DeleteInLeaf(tree_le_page, key);
+}
+
+// 悲观锁删除
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::DeletePessimistic(const KeyType &key) -> DeleteStatus{
+  Context ctx;
+  LeafPage *tree_le_page = nullptr;
+
+  // 以悲观锁方式找到叶节点
+  // delete函数中，root结点最小值不是其他结点的minSize，key数量大于1
+  FindLeafPessimistic(ctx, tree_le_page, key,
+    [](const BPlusTreePage *page) {
+    return page->GetSize() > page->GetMinSize();},
+    [](const BPlusTreePage *page) {
+    return page->GetSize() > 1;}
+  );
+
+  // 叶节点是安全的,直接删除,并且返回
+  if( DeleteInLeaf(tree_le_page, key) == DeleteStatus::SUCCESS  ) {
+     return DeleteStatus::SUCCESS;
+  }
+
+  return DeleteStatus::SUCCESS;
+}
+
+// 叶节点的合并
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::MergeLeafPage(Context &ctx,LeafPage *l1,const KeyType &key) -> int{
+  WritePageGuard wpg1 = std::move( ctx.write_set_.back() );
+  ctx.write_set_.pop_back();
+  page_id_t page_id1 = ctx.wdeq_page_id_.back();
+  ctx.wdeq_page_id_.pop_back();
+
+  // 记录下L的key
+  KeyType k1 = l1->KeyAt(0);
+  // 先在L中删除 key
+  int idx1 = LeafPageKeyBinarySearch(l1, key);
+  DeleteDirect(l1, idx1);
+  int m1 = l1->GetSize();
+
+  // 找L在父节点中的位置
+  auto *parent = ctx.write_set_.back().AsMut<InternalPage>();
+  int mp = parent->GetSize();
+  // k[idxp] <= k1 < k[idxp+1] , idxp \in [0,m] 
+  int idxp = InternalPageKeyBinarySearch(parent, k1);
+
+  bool finish = false;
+
+  // 左节点
+  if( idxp > 0 ){
+    page_id_t page_id0 = parent->ValueAt(idxp-1);
+    WritePageGuard wpg0 =  bpm_->WritePage(page_id0);
+    auto *l0 = wpg0.AsMut<LeafPage>();
+    int m0 = l0->GetSize();
+    // 左节点 可以合并
+    if( (m0 + m1) <= l0->GetMaxSize() ){
+      MergeDirect(l0, l1, page_id1);
+      finish = true;
+      return idxp;
+    }
+  } 
+  
+  // 右节点
+  if( !finish && (idxp < mp) ){
+    page_id_t page_id2 = parent->ValueAt(idxp+1);
+    WritePageGuard wpg2 =  bpm_->WritePage(page_id2);
+    auto *l2 = wpg2.AsMut<LeafPage>();
+    int m2 = l2->GetSize();
+    // 右节点 可以合并
+    if( (m2 + m1) <= l1->GetMaxSize() ){
+      MergeDirect(l1, l2, page_id2);
+      finish = true;
+      return idxp+1;
+    }
+  }
+
+  // 借不成功 要压回去
+  if (!finish) {
+     ctx.write_set_.emplace_back( std::move(wpg1) );
+     ctx.wdeq_page_id_.emplace_back(page_id1);
+  }
+
+  return -1;
+}
+
+// 内节点的合并 , idx1是ip1应该删除的位置
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::MergeInternalPage(Context &ctx, InternalPage *ip1, const int &idx1) -> int{
+  WritePageGuard wpg1 = std::move( ctx.write_set_.back() );
+  ctx.write_set_.pop_back();
+  page_id_t page_id1 = ctx.wdeq_page_id_.back();
+  ctx.wdeq_page_id_.pop_back();
+
+  // 记录下内节点的key, 这里是内点 从1开始 
+  KeyType k1 = ip1->KeyAt(1);
+
+  // 先在ip中删除 key , idx1 范围 [1 , m1]
+  // int idx1 = InternalPageKeyBinarySearch(ip1, key);
+  DeleteDirect(ip1, idx1);
+  int m1 = ip1->GetSize();
+
+  // 找L在父节点中的位置
+  auto *parent = ctx.write_set_.back().AsMut<InternalPage>();
+  int mp = parent->GetSize();
+  // k[idx] <= k1 < k[idx+1] , idx \in [0,m]
+  int idxp = InternalPageKeyBinarySearch(parent, k1);
+  bool finish = false;
+
+  // 左节点
+  if( idxp > 0 ){
+    page_id_t page_id0 = parent->ValueAt(idxp-1);
+    WritePageGuard wpg0 =  bpm_->WritePage(page_id0);
+    auto *ip0 = wpg0.AsMut<InternalPage>();
+    int m0 = ip0->GetSize();
+    // 左节点 可以合并
+    if( (m0 + m1) <= ip0->GetMaxSize() ){
+      MergeDirect(ip0, ip1, page_id1);
+      finish = true;
+      return idxp;
+    }
+  } 
+  
+  // 右节点
+  if( !finish && (idxp < mp) ){
+    page_id_t page_id2 = parent->ValueAt(idxp+1);
+    WritePageGuard wpg2 =  bpm_->WritePage(page_id2);
+    auto *ip2 = wpg2.AsMut<InternalPage>();
+    int m2 = ip2->GetSize();
+    // 右节点 可以合并
+    if( (m2 + m1) <= ip1->GetMaxSize() ){
+      MergeDirect(ip1, ip2, page_id2);
+      finish = true;
+      return idxp+1;
+    }
+  }
+
+  // 借不成功 要压回去
+  if (!finish) {
+     ctx.write_set_.emplace_back( std::move(wpg1) );
+     ctx.wdeq_page_id_.emplace_back(page_id1);
+  }
+
+  return -1;
+}
+
+INDEX_TEMPLATE_ARGUMENTS
+void BPLUSTREE_TYPE::MergeDirect(BPlusTreePage *l , BPlusTreePage *r , const page_id_t &page_id1){
+  if( l->IsLeafPage() && r->IsLeafPage() ){
+    auto *l0 = static_cast<LeafPage *>(l);
+    auto *l1 = static_cast<LeafPage *>(r);
+    int m0 = l0->GetSize();
+    int m1 = l1->GetSize();
+    l0->SetSize(m1+m0);
+
+    for (int i = 0; i < m1; i++) {
+      l0->SetKeyAt(i+m0, l1->KeyAt(i));
+      l0->SetValueAt(i+m0, l1->ValueAt(i));
+    }
+    // 修改指向
+    l0->SetNextPageId( l1->GetNextPageId() );
+    // 删除 l1
+    l1->SetSize(0);
+    l1->SetNextPageId(INVALID_PAGE_ID);
+    bpm_->DeletePage(page_id1);
+  } else if ( !l->IsLeafPage() && !r->IsLeafPage() ){
+    auto *ip0 = static_cast<InternalPage *>(l);
+    auto *ip1 = static_cast<InternalPage *>(r);
+    int m0 = ip0->GetSize();
+    int m1 = ip1->GetSize();
+    ip0->SetSize(m1+m0);
+
+    for (int i = 1; i <= m1; i++) {
+      ip0->SetKeyAt(i+m0, ip1->KeyAt(i));
+      ip0->SetValueAt(i+m0, ip1->ValueAt(i));
+    }
+    // 删除 ip1
+    ip1->SetSize(0);
+    bpm_->DeletePage(page_id1);
+  }
+}
+
+// 叶节点的借
+INDEX_TEMPLATE_ARGUMENTS
+auto BPLUSTREE_TYPE::BorrowLeafPage(Context &ctx,LeafPage *l1,const KeyType &key) -> InsertResultPair{
+  WritePageGuard wpg1 = std::move( ctx.write_set_.back() );
+  ctx.write_set_.pop_back();
+  page_id_t page_id1 = ctx.wdeq_page_id_.back();
+  ctx.wdeq_page_id_.pop_back();
+
+  // 记录下L的key
+  KeyType k1 = l1->KeyAt(0);
+
+  // k[idx1] <= key < k[idx1+1]
+  int idx1 = LeafPageKeyBinarySearch(l1, key);
+
+  // 找L在父节点中的位置
+  auto *parent = ctx.write_set_.back().AsMut<InternalPage>();
+  int mp = parent->GetSize();
+  // k[idx] <= k1 < k[idx+1] , idx \in [0,m] 
+  int idxp = InternalPageKeyBinarySearch(parent, k1);
+
+  bool finish = false;
+
+
+
+  return { {} , {} };
+}
+
+
 
 template class BPlusTree<GenericKey<4>, RID, GenericComparator<4>>;
 
