@@ -41,6 +41,6 @@ void BPlusTreePage::SetMaxSize(int size) { max_size_ = size; }
  * But whether you will take ceil() or floor() depends on your implementation
  */
 // 向上取整
-auto BPlusTreePage::GetMinSize() const -> int { return (max_size_+1)/2; }
+auto BPlusTreePage::GetMinSize() const -> int { return max_size_/2; }
 
 }  // namespace bustub

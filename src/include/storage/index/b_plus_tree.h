@@ -69,16 +69,16 @@ class BPlusTree {
   // 安全函数
   using SafeCheckFn = std::function<bool(const BPlusTreePage *)>;
 
-  struct InsertResult{
+  struct SplitResult{
     KeyType key_;
     page_id_t value_;
   };
-
-  struct InsertResultPair {
-    InsertResult left_;
-    InsertResult right_;
+  /*
+  struct SplitResultPair {
+    SplitResult left_;
+    SplitResult right_;
   };
-
+  */
   struct MoBResult{
     BPlusTreePage * l_;
     BPlusTreePage * r_;
@@ -201,7 +201,7 @@ class BPlusTree {
   auto InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertStatus;
 
   // 父(内)节点插入值 value0 < key <= value
-  auto InsertInParent(Context &ctx,const page_id_t &value0,const KeyType &key,const page_id_t &value) -> InsertStatus;
+  auto InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertStatus;
 
   // 乐观锁插入
   auto InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertStatus;
@@ -210,10 +210,10 @@ class BPlusTree {
   auto InsertPessimistic(const KeyType &key, const ValueType &value) -> InsertStatus;
   
   // 分裂叶节点 
-  auto SplitLeafPage(Context &ctx,LeafPage *L,const int &idx, const KeyType &key, const ValueType &value) -> InsertResultPair;
+  auto SplitLeafPage(Context &ctx,LeafPage *L,const int &idx, const KeyType &key, const ValueType &value) -> SplitResult;
 
   // 分裂内节点 
-  auto SplitInternalPage(Context &ctx,const page_id_t &value0,const KeyType &key, const page_id_t &value) -> InsertResultPair;
+  auto SplitInternalPage(Context &ctx,const KeyType &key, const page_id_t &value) -> SplitResult;
 
 
   // 删除相关函数

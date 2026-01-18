@@ -23,6 +23,8 @@ BPLUSTREE_TYPE::BPlusTree(std::string name, page_id_t header_page_id, BufferPool
   WritePageGuard guard = bpm_->WritePage(header_page_id_);
   auto root_page = guard.AsMut<BPlusTreeHeaderPage>();
   root_page->root_page_id_ = INVALID_PAGE_ID;
+  //leaf_max_size_ = (leaf_max_size_+1)/2*2;
+  //internal_max_size_ = (internal_max_size_+1)/2*2;
 }
 
 /*
@@ -49,6 +51,10 @@ auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result
   const LeafPage *tree_le_page = nullptr;
 
   FindLeafReadOptimistic(ctx, tree_le_page, key);
+  // 如果树是空的 
+  if(tree_le_page == nullptr){
+    return false;
+  }
 
   int idx;
   idx = BplusPageKeyBinarySearch(tree_le_page, key);
@@ -108,7 +114,7 @@ INDEX_TEMPLATE_ARGUMENTS
 void BPLUSTREE_TYPE::Remove(const KeyType &key) {
   // 能不能直接把整个树给删除
   DeleteStatus ds = DeleteRooTLeaf(key);
-  if( ds == DeleteStatus::SUCCESS ){
+  if( (ds == DeleteStatus::SUCCESS)||(ds == DeleteStatus::UNEXIST_KEY) ){
     return;
   }
   // 乐观锁删除
@@ -213,6 +219,10 @@ void BPLUSTREE_TYPE::FindLeafReadOptimistic(Context &ctx, const LeafPage *&L, co
   auto header_page = std::make_optional( bpm_->ReadPage(header_page_id_));
   // 取 root 页面 id
   ctx.root_page_id_  = header_page->As<BPlusTreeHeaderPage>()->root_page_id_;
+  // 如果树是空的 直接返回
+  if(ctx.root_page_id_ == INVALID_PAGE_ID){
+    return;
+  }
   // 相关常量定义
   int idx = -1;
   const BPlusTreePage *tree_page = nullptr;
@@ -249,6 +259,11 @@ void BPLUSTREE_TYPE::FindLeafOptimistic(Context &ctx, LeafPage *&L, const KeyTyp
 
   // 取 root 页面 id
   ctx.root_page_id_  = header_page->As<BPlusTreeHeaderPage>()->root_page_id_;
+  
+  // 如果树是空的 直接返回
+  if(ctx.root_page_id_ == INVALID_PAGE_ID){
+    return;
+  }
 
   // 相关常量定义
   int idx = -1;
@@ -301,6 +316,12 @@ void BPLUSTREE_TYPE::FindLeafPessimistic(Context &ctx, LeafPage *&L, const KeyTy
   ctx.header_page_ = std::make_optional( bpm_->WritePage(header_page_id_) );
   // 取 root 页面 id
   ctx.root_page_id_  = ctx.header_page_->AsMut<BPlusTreeHeaderPage>()->root_page_id_;
+  
+  // 如果树是空的 直接返回
+  if(ctx.root_page_id_ == INVALID_PAGE_ID){
+    return;
+  }
+
   // 相关常量定义
   int idx = -1;
   BPlusTreePage *tree_page = nullptr;
@@ -511,20 +532,20 @@ auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &valu
   idx++;
 
   // Split叶节点
-  InsertResultPair res = SplitLeafPage(ctx ,tree_le_page, idx, key, value);
-  page_id_t p1 = res.left_.value_;
-  KeyType k2 = res.right_.key_;
-  page_id_t p2 = res.right_.value_;
+  SplitResult res = SplitLeafPage(ctx ,tree_le_page, idx, key, value);
+  //page_id_t p1 = res.left_.value_;
+  KeyType k2 = res.key_;
+  page_id_t p2 = res.value_;
 
   // 插入父节点
   while( !ctx.write_set_.empty() ){
-    InsertStatus ir = InsertInParent(ctx, p1,k2, p2);
+    InsertStatus ir = InsertInParent(ctx,k2, p2);
     // 需要分裂
     if( ir == InsertStatus::TREE_FULL){
-      res = SplitInternalPage(ctx ,p1, k2, p2);
-      p1 = res.left_.value_;
-      k2 = res.right_.key_;
-      p2 = res.right_.value_;
+      res = SplitInternalPage(ctx , k2, p2);
+      //p1 = res.left_.value_;
+      k2 = res.key_;
+      p2 = res.value_;
     }
   }
 
@@ -535,7 +556,7 @@ auto BPLUSTREE_TYPE::InsertPessimistic(const KeyType &key, const ValueType &valu
 // 分裂叶节点 idx为应该插入的位置  
 // 如0:1 1:2 2:5 插入 3 插入位置是2 
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const int &idx, const KeyType &key, const ValueType &value) -> InsertResultPair{
+auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const int &idx, const KeyType &key, const ValueType &value) -> SplitResult{
   // 输入叶面的id
   page_id_t page_id1 = ctx.write_set_.back().GetPageId();
   // 计算叶面大小
@@ -548,7 +569,7 @@ auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const 
   tree_le_page2 = ctx.write_set_.back().AsMut<LeafPage>();
   // 创建后记得初始化
   tree_le_page2->Init(leaf_max_size_);
-  tree_le_page2->SetSize(m-hm+1);
+  tree_le_page2->SetSize(m+1-hm);
   // 修改next_pid
   tree_le_page2->SetNextPageId( tree_le_page1->GetNextPageId() );
   tree_le_page1->SetNextPageId( page_id2 );
@@ -587,7 +608,7 @@ auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const 
   // 原页面也要修改大小
   tree_le_page1->SetSize(hm);
 
-  KeyType k1 =  tree_le_page1->KeyAt(0);
+  //KeyType k1 =  tree_le_page1->KeyAt(0);
   KeyType k2 =  tree_le_page2->KeyAt(0);
 
   //std::cout<<"key: "<<k1 <<" page id: "<<page_id1 <<" size: "<<tree_le_page1->GetSize()<<std::endl;
@@ -622,12 +643,12 @@ auto BPLUSTREE_TYPE::SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const 
     ctx.header_page_ = std::nullopt;
   }
 
-  return { {k1 , page_id1} , {k2 , page_id2} };
+  return {  k2 , page_id2};
 }
 
 // 父(内)节点插入值 value0 < key <= value
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const page_id_t &value0,const KeyType &key,const page_id_t &value) -> InsertStatus{
+auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertStatus{
   //page_id_t page_id = ctx.write_set_.back().GetPageId();
   auto *tree_in_page = ctx.write_set_.back().AsMut<InternalPage>();
   
@@ -653,11 +674,11 @@ auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const page_id_t &value0,const K
 
   tree_in_page->SetKeyAt(l, key);
   tree_in_page->SetValueAt(l, value);
-  // 假如是最左边的点 还要更新
+  /*
   if( l == 1){
     tree_in_page->SetValueAt(0, value0);
   }
-
+  */
   ctx.write_set_.pop_back();
 
 
@@ -666,96 +687,61 @@ auto BPLUSTREE_TYPE::InsertInParent(Context &ctx,const page_id_t &value0,const K
 
 // 分裂内节点
 INDEX_TEMPLATE_ARGUMENTS
-auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx,const page_id_t &value0, const KeyType &key, const page_id_t &value) -> InsertResultPair{
+auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx,const KeyType &key, const page_id_t &value) -> SplitResult{
   page_id_t page_id1 = ctx.write_set_.back().GetPageId();
   auto *tree_in_page1 = ctx.write_set_.back().AsMut<InternalPage>();
   // 计算内面大小
   int m = tree_in_page1->GetMaxSize();
-  int hm = (m+1)/2;
+  int m1 = (m+1)/2;
+  int m2 = m+1-m1; // 这里大1了
   // 创造新内面
   page_id_t page_id2 = bpm_->NewPage();
   ctx.write_set_.push_back( bpm_->WritePage(page_id2) );
   auto *tree_in_page2 = ctx.write_set_.back().AsMut<InternalPage>();
   // 初始化
   tree_in_page2->Init(internal_max_size_);
-  tree_in_page2->SetSize(m+1-hm);
+  tree_in_page2->SetSize(m2-1);
 
   // k[idx] <= key < k[idx+1]
   int idx = BplusPageKeyBinarySearch(tree_in_page1, key);
   // 应该插入的位置 idx+1
   idx++;
-
-  // 创建临时变量拷贝
-  // tree_in_page1 hm 个 keys
-  // tree_in_page2 m+1-hm 个 keys
-  {
-    std::vector<KeyType> kv;
-    kv.reserve(m+2);
-    kv.resize(m+2);
-    
-    for (int i = 1; i<= m; i++) {
-      kv[i] = tree_in_page1->KeyAt(i);
+  // 应该插入在tree_in_page1
+  if( idx <= m1 ){
+    for(int i = 0 ; i < m2 ; i++){
+      tree_in_page2->SetKeyAt(i ,tree_in_page1->KeyAt(i+m1) );
+      tree_in_page2->SetValueAt(i ,tree_in_page1->ValueAt(i+m1) );
     }
-
-    // 找插入位置（注意范围）
-    auto it = std::lower_bound(kv.begin() + 1, kv.begin() + m + 1, key,    [this](const KeyType &a, const KeyType &b) {
-      return comparator_(a, b) < 0;
-    });
-    
-    int pos = it - kv.begin();
-
-    // 向右移动
-    for (int i = m + 1; i > pos; --i) {
-      kv[i] = kv[i - 1];
-    }
-
-    // 插入
-    kv[pos] = key;
-
-    for (int i = 1; i <= (m+1) ; i++) {
-      if( i <= hm) {
-        tree_in_page1->SetKeyAt(i, kv[i]);
-      } else {
-        tree_in_page2->SetKeyAt(i-hm+1, kv[i]);
+    for (int i = m1; i >= idx; i--) {
+      if(i > idx){
+        tree_in_page1->SetKeyAt(i ,tree_in_page1->KeyAt(i-1) );
+        tree_in_page1->SetValueAt(i ,tree_in_page1->ValueAt(i-1) );
+      }else if(i == idx){
+        tree_in_page1->SetKeyAt(i ,key );
+        tree_in_page1->SetValueAt(i ,value);
       }
     }
-
-  }
-
-  // 创建临时变量拷贝
-  // tree_in_page1 hm+1 个 points
-  // tree_in_page2 m+1-hm+1 个 points
-  {
-    std::vector<page_id_t> vv;
-    vv.reserve(m+3);
-    vv.resize(m+1);
-
-    for (int i = 0; i<= m; i++) {
-      vv[i] = tree_in_page1->ValueAt(i);
-    }
-    // 插入 value0
-    auto it0 = std::lower_bound(vv.begin(), vv.end(), value0);
-    it0 = vv.insert(it0, value0);
-
-    // 插入 value
-    // 注意：第二次查找要从 it0 + 1 开始（可选，但更高效）
-    auto it1 = std::lower_bound(it0 + 1, vv.end(), value);
-    vv.insert(it1, value);
-
-    for (int i = 0; i <= (m+2) ; i++) {
-      if( i <= hm) {
-        tree_in_page1->SetValueAt(i, vv[i]);
+  } else { // 应该插入在tree_in_page2 ,idx2 是在2中应该插入的位置
+    int idx2 = idx - m1 -1;
+    for( int i = 0 ; i < m2 ; i++){
+      if( i < idx2){
+        tree_in_page2->SetKeyAt(i , tree_in_page1->KeyAt(m1+i+1) );
+        tree_in_page2->SetValueAt(i ,tree_in_page1->ValueAt(m1+i+1) );
+      } else if( i == idx2){
+        tree_in_page2->SetKeyAt(i, key);
+        tree_in_page2->SetValueAt(i, value);
       } else {
-        tree_in_page2->SetValueAt(i-hm, vv[i]);
+        tree_in_page2->SetKeyAt(i ,tree_in_page1->KeyAt(i+m1) );
+        tree_in_page2->SetValueAt(i ,tree_in_page1->ValueAt(i+m1) );
       }
     }
   }
 
   // 原页面也要修改大小
-  tree_in_page1->SetSize(hm);
+  tree_in_page1->SetSize(m1);
 
-  KeyType k1 =  tree_in_page1->KeyAt(1);
-  KeyType k2 =  tree_in_page2->KeyAt(1);
+  //KeyType k1 =  tree_in_page1->KeyAt(1);
+  KeyType k2 =  tree_in_page2->KeyAt(0);
   ctx.write_set_.pop_back();
   ctx.write_set_.pop_back();
 
@@ -782,7 +768,7 @@ auto BPLUSTREE_TYPE::SplitInternalPage(Context &ctx,const page_id_t &value0, con
     ctx.header_page_ = std::nullopt;
   }
 
-  return { {k1 , page_id1} , {k2 , page_id2} };
+  return { k2 , page_id2 };
 }
 
 /*****************************************************************************
@@ -810,7 +796,7 @@ auto BPLUSTREE_TYPE::DeleteRooTLeaf(const KeyType &key) -> DeleteStatus{
     auto tree_le_page = static_cast<LeafPage *>(tree_page);
     // k[idx] <= key < k[idx+1]
     // idx \in [-1 , m-1]
-    int idx =BplusPageKeyBinarySearch(tree_le_page, key);
+    int idx = BplusPageKeyBinarySearch(tree_le_page, key);
     // 找不到说明没有要删的key
     if( (idx < 0) || ( comparator_(tree_le_page->KeyAt(idx),key) != 0)  ) {
       return DeleteStatus::UNEXIST_KEY;
@@ -977,30 +963,32 @@ auto BPLUSTREE_TYPE::FindMergePage(Context &ctx,BPlusTreePage *bp1)->std::option
   int idxp = BplusPageKeyBinarySearch(parent, k1);
 
   if( idxp > 0){
-  // 调整一下顺序 wpg0 在前 , wpg1 在后，
-  // wpg0 和 wpg1 合并
-  WritePageGuard wpg1 =  std::move( ctx.write_set_.back() );
-  ctx.write_set_.pop_back();
+    // 调整一下顺序 wpg0 在前 , wpg1 在后，
+    // wpg0 和 wpg1 合并
+    WritePageGuard wpg1 =  std::move( ctx.write_set_.back() );
+    ctx.write_set_.pop_back();
 
-  page_id_t page_id0 = parent->ValueAt(idxp-1);
-  WritePageGuard wpg0 =  bpm_->WritePage(page_id0);
-  auto *bp0 = wpg0.AsMut<BPlusTreePage>();
-  int m0 = bp0->GetSize();
-  if( ((m0 + m1) <= bp1->GetMaxSize()) && is_leaf ){
-    ctx.write_set_.push_back( std::move(wpg0) );
-    ctx.write_set_.push_back( std::move(wpg1) );
-    //ctx.wdeq_page_id_.push_back(page_id0);
-    return { {bp0 , bp1  , parent , idxp-1}} ;
-  } 
-  // 内部节点合并 还要向父节点借 所以要+1
-  if( (m0 + m1 + 1) <= bp1->GetMaxSize() && !is_leaf  ){
-    ctx.write_set_.push_back( std::move(wpg0) );
-    ctx.write_set_.push_back( std::move(wpg1) );
-    //ctx.wdeq_page_id_.push_back(page_id0);
-    return { {bp0 , bp1  , parent , idxp-1}} ;
-  } 
+    page_id_t page_id0 = parent->ValueAt(idxp-1);
+    WritePageGuard wpg0 =  bpm_->WritePage(page_id0);
+    auto *bp0 = wpg0.AsMut<BPlusTreePage>();
+    int m0 = bp0->GetSize();
+    if( ((m0 + m1) <= bp1->GetMaxSize()) && is_leaf ){
+      ctx.write_set_.push_back( std::move(wpg0) );
+      ctx.write_set_.push_back( std::move(wpg1) );
+      //ctx.wdeq_page_id_.push_back(page_id0);
+      return { {bp0 , bp1  , parent , idxp-1}} ;
+    } 
+    // 内部节点合并 还要向父节点借 所以要+1
+    if( (m0 + m1 + 1) <= bp1->GetMaxSize() && !is_leaf  ){
+      ctx.write_set_.push_back( std::move(wpg0) );
+      ctx.write_set_.push_back( std::move(wpg1) );
+      //ctx.wdeq_page_id_.push_back(page_id0);
+      return { {bp0 , bp1  , parent , idxp-1}} ;
+    } 
 
-  } else if ( idxp < mp){
+  } 
+  
+  if ( idxp < mp){
     page_id_t page_id2 = parent->ValueAt(idxp+1);
     WritePageGuard wpg2 =  bpm_->WritePage(page_id2);
     auto *bp2 = wpg2.AsMut<BPlusTreePage>();
@@ -1108,7 +1096,9 @@ auto BPLUSTREE_TYPE::FindBorrowPage(Context &ctx, BPlusTreePage *bp1) -> std::op
       //ctx.wdeq_page_id_.push_back(page_id0);
       return { {bp0 , bp1 , parent , idxp-1}} ;
     }
-  } else if ( idxp < mp){
+  } 
+  
+  if ( idxp < mp){
     page_id_t page_id2 = parent->ValueAt(idxp+1);
     WritePageGuard wpg2 =  bpm_->WritePage(page_id2);
     auto *bp2 = wpg2.AsMut<BPlusTreePage>();
@@ -1124,7 +1114,7 @@ auto BPLUSTREE_TYPE::FindBorrowPage(Context &ctx, BPlusTreePage *bp1) -> std::op
   return std::nullopt;
 }
 
-// 统一 左节点 借给 右节点 ,  p [mid]  左边是 l 右边是 r
+// 统一 左节点 借给 右节点 ,  p [mid]的 value 是l  , mid ,l ,mid+1,r
 INDEX_TEMPLATE_ARGUMENTS
 void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPage *p , const int &mid){
   if( l->IsLeafPage() && r->IsLeafPage() ) {
@@ -1135,7 +1125,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPag
     // r 向 l借
     if( m0 > m1 ){
       c1->SetSize(m1+1);
-      for (int i=1; i<= m1; i++) {
+      for (int i=m1; i >= 1; i--) {
         c1->SetKeyAt(i, c1->KeyAt(i-1));
         c1->SetValueAt(i, c1->ValueAt(i-1));
       }
@@ -1143,7 +1133,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPag
       c1->SetValueAt(0, c0->ValueAt(m0-1));
       c0->SetSize(m0-1);
       // 修改父key
-      p->SetKeyAt(mid, c1->KeyAt(0));
+      p->SetKeyAt(mid+1, c1->KeyAt(0));
     } else { // l 向 r 借
       c0->SetSize(m0+1);
       c0->SetKeyAt(m0, c1->KeyAt(0));
@@ -1154,7 +1144,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPag
       }
       c1->SetSize(m1-1);
       // 修改父key
-      p->SetKeyAt(mid, c1->KeyAt(0));
+      p->SetKeyAt(mid+1, c1->KeyAt(0));
     }
   } else if( !l->IsLeafPage() && !r->IsLeafPage() ){
     auto *c0 = static_cast<InternalPage *>(l);
@@ -1172,10 +1162,10 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPag
         c1->SetValueAt(i, c1->ValueAt(i-1));
       }
       // 父节点下垂调整子节点
-      c1->SetKeyAt(1, p->KeyAt(mid));
+      c1->SetKeyAt(1, p->KeyAt(mid+1));
       c1->SetValueAt(0, c0->ValueAt(m0));
       // 父节点也要更新
-      p->SetKeyAt(mid, c0->KeyAt(m0));
+      p->SetKeyAt(mid+1, c0->KeyAt(m0));
       
       c0->SetSize(m0-1);
     } else {  // l 向 r 借 ， r左移
@@ -1185,7 +1175,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPag
       c0->SetKeyAt(m0, p->KeyAt(mid));
       c0->SetValueAt(m0, c1->ValueAt(0));
       // 父节点也要更新
-      p->SetKeyAt(mid, c1->KeyAt(1));
+      p->SetKeyAt(mid+1, c1->KeyAt(1));
       for (int i=0; i< m1; i++) {
         if( i > 0){
           c1->SetKeyAt(i, c1->KeyAt(i+1));

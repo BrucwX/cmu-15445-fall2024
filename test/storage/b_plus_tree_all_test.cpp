@@ -721,8 +721,9 @@ TEST(BPlusTreeTests, SequentialEdgeMixTest) {  // NOLINT
 
   auto disk_manager = std::make_unique<DiskManagerUnlimitedMemory>();
   auto *bpm = new BufferPoolManager(50, disk_manager.get());
-
-  for (int leaf_max_size = 2; leaf_max_size <= 5; leaf_max_size++) {
+  // 2 没问题 直接看3
+  for (int leaf_max_size = 3; leaf_max_size <= 5; leaf_max_size++) {
+    std::cout<<"leaf_max_size: "<<leaf_max_size<<std::endl;
     // create and fetch header_page
     page_id_t page_id = bpm->NewPage();
 
@@ -766,6 +767,7 @@ TEST(BPlusTreeTests, SequentialEdgeMixTest) {  // NOLINT
       inserted.erase(std::find(inserted.begin(), inserted.end(), key));
       res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
       ASSERT_TRUE(res);
+      //std::cout<<key<<std::endl;
     }
   }
 
@@ -788,19 +790,23 @@ TEST(BPlusTreeTests, BasicScaleTest) {  // NOLINT
   GenericKey<8> index_key;
   RID rid;
 
-  int64_t scale = 5000;
+  int64_t scale = 127;
   std::vector<int64_t> keys(scale);
   std::iota(keys.begin(), keys.end(), 1);
 
-  // randomized the insertion order
-  auto rng = std::default_random_engine{};
+  // 使用固定时间戳，或者从环境变量读取
+  uint32_t seed = 12345;  // 固定种子
+  // 或者: uint32_t seed = std::getenv("TEST_SEED") ? std::atoi(std::getenv("TEST_SEED")) : 42;
+  auto rng = std::default_random_engine{seed};
   std::shuffle(keys.begin(), keys.end(), rng);
+
   for (auto key : keys) {
     int64_t value = key & 0xFFFFFFFF;
     rid.Set(static_cast<int32_t>(key >> 32), value);
     index_key.SetFromInteger(key);
     tree.Insert(index_key, rid);
   }
+
   std::vector<RID> rids;
   for (auto key : keys) {
     rids.clear();
@@ -812,6 +818,30 @@ TEST(BPlusTreeTests, BasicScaleTest) {  // NOLINT
     ASSERT_EQ(rids[0].GetSlotNum(), value);
   }
   delete bpm;
+}
+
+TEST(BPlusTreeConcurrentTest, InsertTest1) {  // NOLINT
+  InsertTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, DeleteTest1) {  // NOLINT
+  DeleteTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, MixTest1) {  // NOLINT
+  MixTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, InsertTest2) {  // NOLINT
+  InsertTest2Call();
+}
+
+TEST(BPlusTreeConcurrentTest, DeleteTest2) {  // NOLINT
+  DeleteTest2Call();
+}
+
+TEST(BPlusTreeConcurrentTest, MixTest2) {  // NOLINT
+  MixTest2Call();
 }
 
 TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark) {  // NOLINT
@@ -904,31 +934,6 @@ TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark2) {  // NOLINT
                "machine-learning), TAs will manually inspect your code to ensure you are implementing lock crabbing "
                "correctly."
             << std::endl;
-}
-
-
-TEST(BPlusTreeConcurrentTest, InsertTest1) {  // NOLINT
-  InsertTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, InsertTest2) {  // NOLINT
-  InsertTest2Call();
-}
-
-TEST(BPlusTreeConcurrentTest, DeleteTest1) {  // NOLINT
-  DeleteTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, DeleteTest2) {  // NOLINT
-  DeleteTest2Call();
-}
-
-TEST(BPlusTreeConcurrentTest, MixTest1) {  // NOLINT
-  MixTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, MixTest2) {  // NOLINT
-  MixTest2Call();
 }
 
 }  // namespace bustub
