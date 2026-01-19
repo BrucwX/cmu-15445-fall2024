@@ -11,25 +11,26 @@
 //===----------------------------------------------------------------------===//
 
 #include <algorithm>
-#include <cstdio>
-#include <random>
 #include <chrono>  // NOLINT
+#include <cstdio>
 #include <functional>
 #include <future>  // NOLINT
 #include <iostream>
+#include <random>
 #include <thread>  // NOLINT
+#include <filesystem>
 
 #include "buffer/buffer_pool_manager.h"
 
 #include "storage/disk/disk_manager_memory.h"
 
-#include "storage/index/b_plus_tree.h"
 #include "storage/b_plus_tree_utils.h"
+#include "storage/index/b_plus_tree.h"
 
 #include "gtest/gtest.h"
 #include "test_util.h"  // NOLINT
 
-#include <filesystem>
+
 
 namespace bustub {
 using bustub::DiskManagerUnlimitedMemory;
@@ -143,7 +144,9 @@ void DeleteHelper(BPlusTree<GenericKey<8>, RID, GenericComparator<8>> *tree, con
 
   for (auto key : remove_keys) {
     index_key.SetFromInteger(key);
+    // std::cout << "Thread " << std::this_thread::get_id()<<" try reomve "<<key<<std::endl;
     tree->Remove(index_key);
+    // std::cout << "Thread " << std::this_thread::get_id()<<" success reomve "<<key<<std::endl;
   }
 }
 
@@ -310,6 +313,7 @@ void DeleteTest1Call() {
     InsertHelper(&tree, keys);
 
     std::vector<int64_t> remove_keys = {1, 5, 3, 4};
+    // 开始执行删除函数
     LaunchParallelTest(2, DeleteHelper, &tree, remove_keys);
 
     int64_t start_key = 2;
@@ -563,7 +567,7 @@ TEST(BPlusTreeTests, InsertTest1NoIterator) {
   BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, 2, 3);
   GenericKey<8> index_key;
   RID rid;
-  
+
   // 插入5个key
   std::vector<int64_t> keys = {1, 2, 3, 4, 5};
   for (auto key : keys) {
@@ -722,9 +726,9 @@ TEST(BPlusTreeTests, SequentialEdgeMixTest) {  // NOLINT
   auto disk_manager = std::make_unique<DiskManagerUnlimitedMemory>();
   auto *bpm = new BufferPoolManager(50, disk_manager.get());
   // 2 没问题 直接看3
-  for (int leaf_max_size = 3; leaf_max_size <= 5; leaf_max_size++) {
-    std::cout<<"leaf_max_size: "<<leaf_max_size<<std::endl;
-    // create and fetch header_page
+  for (int leaf_max_size = 2; leaf_max_size <= 5; leaf_max_size++) {
+    // std::cout<<"leaf_max_size: "<<leaf_max_size<<std::endl;
+    //  create and fetch header_page
     page_id_t page_id = bpm->NewPage();
 
     // create b+ tree
@@ -767,8 +771,87 @@ TEST(BPlusTreeTests, SequentialEdgeMixTest) {  // NOLINT
       inserted.erase(std::find(inserted.begin(), inserted.end(), key));
       res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
       ASSERT_TRUE(res);
-      //std::cout<<key<<std::endl;
+      // std::cout<<key<<std::endl;
     }
+  }
+
+  delete bpm;
+}
+
+TEST(BPlusTreeTests, MySequentialEdgeMixTest) {  // NOLINT
+  // create KeyComparator and index schema
+  auto key_schema = ParseCreateStatement("a bigint");
+  GenericComparator<8> comparator(key_schema.get());
+
+  auto disk_manager = std::make_unique<DiskManagerUnlimitedMemory>();
+  auto *bpm = new BufferPoolManager(50, disk_manager.get());
+  // 2 没问题 直接看3
+  for (int leaf_max_size = 2; leaf_max_size <= 5; leaf_max_size++) {
+    // std::cout<<"leaf_max_size: "<<leaf_max_size<<std::endl;
+    //  create and fetch header_page
+    page_id_t page_id = bpm->NewPage();
+
+    // create b+ tree
+    BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, leaf_max_size, 3);
+    GenericKey<8> index_key;
+    RID rid;
+
+    std::vector<int64_t> keys = {1, 5, 15, 20, 25, 2, -1, -2, 6, 14, 4};
+    std::vector<int64_t> inserted = {};
+    std::vector<int64_t> deleted = {};
+    for (auto key : keys) {
+      int64_t value = key & 0xFFFFFFFF;
+      rid.Set(static_cast<int32_t>(key >> 32), value);
+      index_key.SetFromInteger(key);
+      tree.Insert(index_key, rid);
+      inserted.push_back(key);
+      auto res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
+      ASSERT_TRUE(res);
+    }
+
+    index_key.SetFromInteger(1);
+    tree.Remove(index_key);
+    deleted.push_back(1);
+    inserted.erase(std::find(inserted.begin(), inserted.end(), 1));
+    auto res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
+    ASSERT_TRUE(res);
+
+    index_key.SetFromInteger(3);
+    rid.Set(3, 3);
+    tree.Insert(index_key, rid);
+    inserted.push_back(3);
+    res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
+    ASSERT_TRUE(res);
+
+    // keys = {4, 14, 6, 2, 15, -2, -1, 3, 5, 25, 20};
+    keys = {4, 14, 6, 2, 15, -2, -1, 3, 5, 25};
+    int64_t reverse_key = 20;
+    int64_t size = 0;
+
+    for (auto key : keys) {
+      index_key.SetFromInteger(key);
+      tree.Remove(index_key);
+      deleted.push_back(key);
+      inserted.erase(std::find(inserted.begin(), inserted.end(), key));
+      res = TreeValuesMatch<GenericKey<8>, RID, GenericComparator<8>>(tree, inserted, deleted);
+      ASSERT_TRUE(res);
+      // std::cout<<key<<std::endl;
+    }
+    for (auto key : keys) {
+      index_key.SetFromInteger(key);
+      tree.Remove(index_key);
+      // std::cout<<key<<std::endl;
+    }
+    
+    for (auto iter = tree.Begin(); iter != tree.End(); ++iter) {
+      const auto &pair = *iter;
+      auto location = pair.second;
+      ASSERT_EQ(location.GetPageId(), 0);
+      ASSERT_EQ(location.GetSlotNum(), reverse_key);
+      size = size + 1;
+    }
+
+    ASSERT_EQ(size, 1);
   }
 
   delete bpm;
@@ -790,7 +873,7 @@ TEST(BPlusTreeTests, BasicScaleTest) {  // NOLINT
   GenericKey<8> index_key;
   RID rid;
 
-  int64_t scale = 127;
+  int64_t scale = 8000;
   std::vector<int64_t> keys(scale);
   std::iota(keys.begin(), keys.end(), 1);
 
@@ -818,30 +901,6 @@ TEST(BPlusTreeTests, BasicScaleTest) {  // NOLINT
     ASSERT_EQ(rids[0].GetSlotNum(), value);
   }
   delete bpm;
-}
-
-TEST(BPlusTreeConcurrentTest, InsertTest1) {  // NOLINT
-  InsertTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, DeleteTest1) {  // NOLINT
-  DeleteTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, MixTest1) {  // NOLINT
-  MixTest1Call();
-}
-
-TEST(BPlusTreeConcurrentTest, InsertTest2) {  // NOLINT
-  InsertTest2Call();
-}
-
-TEST(BPlusTreeConcurrentTest, DeleteTest2) {  // NOLINT
-  DeleteTest2Call();
-}
-
-TEST(BPlusTreeConcurrentTest, MixTest2) {  // NOLINT
-  MixTest2Call();
 }
 
 TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark) {  // NOLINT
@@ -934,6 +993,30 @@ TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark2) {  // NOLINT
                "machine-learning), TAs will manually inspect your code to ensure you are implementing lock crabbing "
                "correctly."
             << std::endl;
+}
+
+TEST(BPlusTreeConcurrentTest, DeleteTest1) {  // NOLINT
+  DeleteTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, InsertTest1) {  // NOLINT
+  InsertTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, MixTest1) {  // NOLINT
+  MixTest1Call();
+}
+
+TEST(BPlusTreeConcurrentTest, InsertTest2) {  // NOLINT
+  InsertTest2Call();
+}
+
+TEST(BPlusTreeConcurrentTest, DeleteTest2) {  // NOLINT
+  DeleteTest2Call();
+}
+
+TEST(BPlusTreeConcurrentTest, MixTest2) {  // NOLINT
+  MixTest2Call();
 }
 
 }  // namespace bustub

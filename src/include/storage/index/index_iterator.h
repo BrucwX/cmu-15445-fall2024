@@ -34,15 +34,15 @@ class IndexIterator {
 
   auto operator++() -> IndexIterator &;
 
-  auto operator==(const IndexIterator &itr) const -> bool { 
+  auto operator==(const IndexIterator &itr) const -> bool {
     return ((index_ == -1 && itr.index_ == -1) || (page_id_ == itr.page_id_ && index_ == itr.index_));
   }
 
-  auto operator!=(const IndexIterator &itr) const -> bool { 
-    if( page_id_ == INVALID_PAGE_ID && itr.page_id_ == INVALID_PAGE_ID ){
+  auto operator!=(const IndexIterator &itr) const -> bool {
+    if (page_id_ == INVALID_PAGE_ID && itr.page_id_ == INVALID_PAGE_ID) {
       return false;
     }
-    return (page_id_!=itr.page_id_)||(index_!=itr.index_);
+    return (page_id_ != itr.page_id_) || (index_ != itr.index_);
   }
 
  private:

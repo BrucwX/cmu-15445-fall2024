@@ -94,7 +94,7 @@ auto ReadPageGuard::operator=(ReadPageGuard &&that) noexcept -> ReadPageGuard & 
   if (this == &that) {
     return *this;
   }
-  
+
   // 释放当前对象持有的资源
   Drop();
 

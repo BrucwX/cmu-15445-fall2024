@@ -40,7 +40,7 @@ TEST(BPlusTreeTests, BasicInsertTest) {
   int64_t key = 42;
   int64_t value = key & 0xFFFFFFFF;
   // 设置 叶节点value
-  rid.Set(static_cast<int32_t>(key), value); 
+  rid.Set(static_cast<int32_t>(key), value);
   // 设置 叶节点key
   index_key.SetFromInteger(key);
   // 插入
@@ -72,16 +72,11 @@ TEST(BPlusTreeTests, InsertTest1NoIterator) {
   // allocate header_page
   page_id_t page_id = bpm->NewPage();
   // create b+ tree
-  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk",
-     page_id, 
-     bpm, 
-     comparator, 
-     2,
-     3);
+  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, 2, 3);
 
   GenericKey<8> index_key;
   RID rid;
-  
+
   // 插入5个key
   std::vector<int64_t> keys = {1, 2, 3, 4, 5};
   for (auto key : keys) {

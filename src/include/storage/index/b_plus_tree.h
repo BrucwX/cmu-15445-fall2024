@@ -50,13 +50,12 @@ class Context {
 
   // Store the write guards of the pages that you're modifying here.
   std::deque<WritePageGuard> write_set_;
-  //std::deque<page_id_t> wdeq_page_id_;
-  // You may want to use this when getting value, but not necessary.
+  // std::deque<page_id_t> wdeq_page_id_;
+  //  You may want to use this when getting value, but not necessary.
   std::deque<ReadPageGuard> read_set_;
-  //std::deque<page_id_t> rdeq_page_id_;
+  // std::deque<page_id_t> rdeq_page_id_;
   auto IsRootPage(page_id_t page_id) -> bool { return page_id == root_page_id_; }
 };
-
 
 #define BPLUSTREE_TYPE BPlusTree<KeyType, ValueType, KeyComparator>
 
@@ -69,7 +68,7 @@ class BPlusTree {
   // 安全函数
   using SafeCheckFn = std::function<bool(const BPlusTreePage *)>;
 
-  struct SplitResult{
+  struct SplitResult {
     KeyType key_;
     page_id_t value_;
   };
@@ -79,27 +78,16 @@ class BPlusTree {
     SplitResult right_;
   };
   */
-  struct MoBResult{
-    BPlusTreePage * l_;
-    BPlusTreePage * r_;
+  struct MoBResult {
+    BPlusTreePage *l_;
+    BPlusTreePage *r_;
     InternalPage *p_;
     int mid_;
   };
 
-  enum class InsertStatus : int {
-    SUCCESS = 0,
-    DUPLICATE_KEY = 1,
-    TREE_FULL = 2,
-    FALSE = 3
-  };
+  enum class InsertStatus : int { SUCCESS = 0, DUPLICATE_KEY = 1, TREE_FULL = 2, FALSE = 3 };
 
-  enum class DeleteStatus : int {
-    SUCCESS = 0,
-    UNEXIST_KEY = 1,
-    BELOW_MIN = 2,
-    FALSE = 3
-  };
-
+  enum class DeleteStatus : int { SUCCESS = 0, UNEXIST_KEY = 1, BELOW_MIN = 2, FALSE = 3 };
 
  public:
   explicit BPlusTree(std::string name, page_id_t header_page_id, BufferPoolManager *buffer_pool_manager,
@@ -191,30 +179,31 @@ class BPlusTree {
   void FindLeafOptimistic(Context &ctx, LeafPage *&L, const KeyType &key);
 
   // 悲观查找
-  void FindLeafPessimistic(Context &ctx, LeafPage *&L, const KeyType &key, const SafeCheckFn &is_safe, const SafeCheckFn &root_is_safe);
+  void FindLeafPessimistic(Context &ctx, LeafPage *&L, const KeyType &key, const SafeCheckFn &is_safe,
+                           const SafeCheckFn &root_is_safe);
 
   // 插入相关函数
   // 插入空树
   auto InsertEmptyTree(const KeyType &key, const ValueType &value) -> InsertStatus;
 
   // 叶节点插入值
-  auto InsertInLeaf(LeafPage *L, const KeyType &key, const ValueType &value) -> InsertStatus;
+  auto InsertInLeaf(LeafPage *tree_le_page, const KeyType &key, const ValueType &value) -> InsertStatus;
 
   // 父(内)节点插入值 value0 < key <= value
-  auto InsertInParent(Context &ctx,const KeyType &key,const page_id_t &value) -> InsertStatus;
+  auto InsertInParent(Context &ctx, const KeyType &key, const page_id_t &value) -> InsertStatus;
 
   // 乐观锁插入
   auto InsertOptimistic(const KeyType &key, const ValueType &value) -> InsertStatus;
 
   // 悲观锁插入
   auto InsertPessimistic(const KeyType &key, const ValueType &value) -> InsertStatus;
-  
-  // 分裂叶节点 
-  auto SplitLeafPage(Context &ctx,LeafPage *L,const int &idx, const KeyType &key, const ValueType &value) -> SplitResult;
 
-  // 分裂内节点 
-  auto SplitInternalPage(Context &ctx,const KeyType &key, const page_id_t &value) -> SplitResult;
+  // 分裂叶节点
+  auto SplitLeafPage(Context &ctx, LeafPage *tree_le_page1, const int &idx, const KeyType &key, const ValueType &value)
+      -> SplitResult;
 
+  // 分裂内节点
+  auto SplitInternalPage(Context &ctx, const KeyType &key, const page_id_t &value) -> SplitResult;
 
   // 删除相关函数
   // 删除根节点
@@ -225,20 +214,19 @@ class BPlusTree {
 
   // 悲观锁删除
   auto DeletePessimistic(const KeyType &key) -> DeleteStatus;
-  
+
   // 直接删除 idx 是在 bp 中的位置
-  void DeleteDirect(BPlusTreePage *bp, const int &idx) ;
+  void DeleteDirect(BPlusTreePage *bp, const int &idx);
 
   // 节点合并
-  auto FindMergePage(Context &ctx,BPlusTreePage *bp)->std::optional<MoBResult> ;
+  auto FindMergePage(Context &ctx, BPlusTreePage *bp) -> std::optional<MoBResult>;
   // 统一 左节点 借给 右节点 ,  p [mid]  左边是 l 右边是 r
-  void MergeDirect(BPlusTreePage *l, BPlusTreePage *r, InternalPage *p , const int &mid);
+  void MergeDirect(BPlusTreePage *l, BPlusTreePage *r, InternalPage *p, const int &mid);
 
-  // 节点借 
-  auto FindBorrowPage(Context &ctx,BPlusTreePage *bp) ->std::optional<MoBResult>;
+  // 节点借
+  auto FindBorrowPage(Context &ctx, BPlusTreePage *bp) -> std::optional<MoBResult>;
   // 统一 左节点 借给 右节点
-  void BorrowDirect(BPlusTreePage *l, BPlusTreePage *r,InternalPage *p , const int &mid);
-
+  void BorrowDirect(BPlusTreePage *l, BPlusTreePage *r, InternalPage *p, const int &mid);
 
   // member variable
   std::string index_name_;
