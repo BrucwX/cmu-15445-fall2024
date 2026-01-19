@@ -1188,7 +1188,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r, InternalPa
       m0++;
       c0->SetSize(m0);
       // 父节点下垂调整子节点
-      c0->SetKeyAt(m0, p->KeyAt(mid));
+      c0->SetKeyAt(m0, p->KeyAt(mid+1));
       c0->SetValueAt(m0, c1->ValueAt(0));
       // 父节点也要更新
       p->SetKeyAt(mid + 1, c1->KeyAt(1));
