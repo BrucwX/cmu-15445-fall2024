@@ -13,12 +13,12 @@
 #include <algorithm>
 #include <chrono>  // NOLINT
 #include <cstdio>
+#include <filesystem>
 #include <functional>
 #include <future>  // NOLINT
 #include <iostream>
 #include <random>
 #include <thread>  // NOLINT
-#include <filesystem>
 
 #include "buffer/buffer_pool_manager.h"
 
@@ -29,8 +29,6 @@
 
 #include "gtest/gtest.h"
 #include "test_util.h"  // NOLINT
-
-
 
 namespace bustub {
 using bustub::DiskManagerUnlimitedMemory;
@@ -509,7 +507,6 @@ void MixTest2Call() {
   }
 }
 
-
 TEST(BPlusTreeTests, BasicInsertTest) {
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
@@ -842,7 +839,7 @@ TEST(BPlusTreeTests, MySequentialEdgeMixTest) {  // NOLINT
       tree.Remove(index_key);
       // std::cout<<key<<std::endl;
     }
-    
+
     for (auto iter = tree.Begin(); iter != tree.End(); ++iter) {
       const auto &pair = *iter;
       auto location = pair.second;

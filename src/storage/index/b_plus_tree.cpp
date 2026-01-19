@@ -82,14 +82,14 @@ auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value) -> bool 
   InsertStatus ir = InsertEmptyTree(key, value);
   // 成功插入空树
   if (ir == InsertStatus::SUCCESS) {
-    std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  in Empty Tree" << std::endl;
+    // std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  in Empty Tree" << std::endl;
     return true;
   }
 
   // 乐观锁插入成功
   ir = InsertOptimistic(key, value);
   if (ir == InsertStatus::SUCCESS) {
-    std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  Optimistically" << std::endl;
+    // std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  Optimistically" << std::endl;
     return true;
   }
 
@@ -100,12 +100,14 @@ auto BPLUSTREE_TYPE::Insert(const KeyType &key, const ValueType &value) -> bool 
 
   // 悲观锁插入
   ir = InsertPessimistic(key, value);
-  if( ir == InsertStatus::SUCCESS ){
-    std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  Pessimistically" << std::endl;
+  /*
+  if (ir == InsertStatus::SUCCESS) {
+    // std::cout << "Thread " << std::this_thread::get_id() << " insert " << key<<"  Pessimistically" << std::endl;
     return true;
   }
-
   return false;
+  */
+  return static_cast<bool>(ir == InsertStatus::SUCCESS);
 }
 
 /*****************************************************************************
@@ -122,32 +124,31 @@ INDEX_TEMPLATE_ARGUMENTS
 void BPLUSTREE_TYPE::Remove(const KeyType &key) {
   // 能不能直接把整个树给删除
   DeleteStatus ds = DeleteRooTLeaf(key);
-  if ( ds == DeleteStatus::SUCCESS ) {
-    std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<" In Root Leaf" << std::endl;
+  if (ds == DeleteStatus::SUCCESS) {
+    // std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<" In Root Leaf" << std::endl;
     return;
   }
-  if ( ds == DeleteStatus::UNEXIST_KEY) {
+  if (ds == DeleteStatus::UNEXIST_KEY) {
     return;
   }
 
   // 乐观锁删除
   ds = DeleteOptimistic(key);
   // 删除成功 或者 删除的是不存在的key 都返回
-  if (ds == DeleteStatus::SUCCESS ) {
-    std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<"  Optimistically" << std::endl;
+  if (ds == DeleteStatus::SUCCESS) {
+    // std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<"  Optimistically" << std::endl;
     return;
   }
-  if ( ds == DeleteStatus::UNEXIST_KEY) {
+  if (ds == DeleteStatus::UNEXIST_KEY) {
     return;
   }
 
   // 悲观锁删除
   ds = DeletePessimistic(key);
-  if(ds == DeleteStatus::SUCCESS){
-    std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<"  Pessimistically" << std::endl;
+  if (ds == DeleteStatus::SUCCESS) {
+    // std::cout << "Thread " << std::this_thread::get_id() << " reomve " << key<<"  Pessimistically" << std::endl;
     return;
   }
-
 }
 
 /*****************************************************************************
@@ -828,7 +829,7 @@ auto BPLUSTREE_TYPE::DeleteRooTLeaf(const KeyType &key) -> DeleteStatus {
       bpm_->DeletePage(header_page->root_page_id_);
       header_page->root_page_id_ = INVALID_PAGE_ID;
     }
-    
+
     return DeleteStatus::SUCCESS;
   }
 
@@ -878,7 +879,7 @@ auto BPLUSTREE_TYPE::DeleteOptimistic(const KeyType &key) -> DeleteStatus {
   }
 
   DeleteDirect(l, idx);
-  
+
   return DeleteStatus::SUCCESS;
 }
 
@@ -930,11 +931,11 @@ auto BPLUSTREE_TYPE::DeletePessimistic(const KeyType &key) -> DeleteStatus {
   }
 
   if (bp->GetSize() == 0) {
-    if( bp->IsLeafPage()){ // 如果根节点是叶节点
+    if (bp->IsLeafPage()) {  // 如果根节点是叶节点
       auto header_page = ctx.header_page_->AsMut<BPlusTreeHeaderPage>();
       bpm_->DeletePage(header_page->root_page_id_);
       header_page->root_page_id_ = INVALID_PAGE_ID;
-    } else{
+    } else {
       auto header_page = ctx.header_page_->AsMut<BPlusTreeHeaderPage>();
       bpm_->DeletePage(header_page->root_page_id_);
       header_page->root_page_id_ = last_page_id;
