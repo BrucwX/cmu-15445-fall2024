@@ -52,7 +52,7 @@ auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result
 
   FindLeafReadOptimistic(ctx, tree_le_page, key);
   // 如果树是空的
-  if (tree_le_page == nullptr) {
+  if ( ctx.root_page_id_ == INVALID_PAGE_ID || tree_le_page == nullptr) {
     return false;
   }
 
@@ -164,8 +164,13 @@ auto BPLUSTREE_TYPE::Begin() -> INDEXITERATOR_TYPE {
   Context ctx;
   // header page 上 读锁
   auto header_page = std::make_optional(bpm_->ReadPage(header_page_id_));
+  
   // 取 root 页面 id
   ctx.root_page_id_ = header_page->As<BPlusTreeHeaderPage>()->root_page_id_;
+  if (ctx.root_page_id_ == INVALID_PAGE_ID) {
+    return INDEXITERATOR_TYPE(bpm_, INVALID_PAGE_ID, -1);
+  }
+
   // 相关常量定义
   const BPlusTreePage *tree_page = nullptr;
   const InternalPage *tree_in_page = nullptr;
@@ -202,6 +207,10 @@ auto BPLUSTREE_TYPE::Begin(const KeyType &key) -> INDEXITERATOR_TYPE {
   const LeafPage *tree_le_page = nullptr;
 
   FindLeafReadOptimistic(ctx, tree_le_page, key);
+
+  if (ctx.root_page_id_ == INVALID_PAGE_ID) {
+    return INDEXITERATOR_TYPE(bpm_, INVALID_PAGE_ID, -1);
+  }
 
   int idx;
   idx = BplusPageKeyBinarySearch(tree_le_page, key);
@@ -814,16 +823,17 @@ auto BPLUSTREE_TYPE::DeleteRooTLeaf(const KeyType &key) -> DeleteStatus {
     if ((idx < 0) || (comparator_(tree_le_page->KeyAt(idx), key) != 0)) {
       return DeleteStatus::UNEXIST_KEY;
     }
-    int m = tree_le_page->GetSize() - 1;
+    int m1 = tree_le_page->GetSize();
+    int m2 = m1 - 1;
     // 移动删除
-    for (int i = idx; i < m; i++) {
+    for (int i = idx; i < m2; i++) {
       tree_le_page->SetKeyAt(i, tree_le_page->KeyAt(i + 1));
       tree_le_page->SetValueAt(i, tree_le_page->ValueAt(i + 1));
     }
     // 修改叶节点大小
-    tree_le_page->SetSize(m);
+    tree_le_page->SetSize(m2);
 
-    if (m == 0) {
+    if (m2 == 0) {
       // 从根节点中删除key , 并且要记得在缓存区里面删除
       tree_le_page->SetSize(0);
       bpm_->DeletePage(header_page->root_page_id_);
@@ -842,20 +852,22 @@ void BPLUSTREE_TYPE::DeleteDirect(BPlusTreePage *bp, const int &idx) {
   if (bp->IsLeafPage()) {
     auto *l1 = static_cast<LeafPage *>(bp);
     // 先在L中删除 key
-    int m1 = l1->GetSize() - 1;
-    for (int i = idx; i < m1; i++) {
+    int m1 = l1->GetSize();
+    int n1 = m1 - 1;
+    for (int i = idx; i < n1; i++) {
       l1->SetKeyAt(i, l1->KeyAt(i + 1));
       l1->SetValueAt(i, l1->ValueAt(i + 1));
     }
-    l1->SetSize(m1);
+    l1->SetSize(n1);
   } else {
     auto *ip1 = static_cast<InternalPage *>(bp);
-    int m1 = ip1->GetSize() - 1;
-    for (int i = idx; i < m1; i++) {
+    int m1 = ip1->GetSize();
+    int n1 = m1-1;
+    for (int i = idx; i < n1; i++) {
       ip1->SetKeyAt(i, ip1->KeyAt(i + 1));
       ip1->SetValueAt(i, ip1->ValueAt(i + 1));
     }
-    ip1->SetSize(m1);
+    ip1->SetSize(n1);
   }
 }
 
@@ -866,7 +878,7 @@ auto BPLUSTREE_TYPE::DeleteOptimistic(const KeyType &key) -> DeleteStatus {
   LeafPage *l = nullptr;
   // 以乐观锁方式找到叶节点
   FindLeafOptimistic(ctx, l, key);
-
+  
   if (l->GetSize() == l->GetMinSize()) {
     return DeleteStatus::BELOW_MIN;
   }

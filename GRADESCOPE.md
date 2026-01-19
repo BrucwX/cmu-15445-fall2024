@@ -6,10 +6,10 @@ To create a fair learning environment for all students and avoid potential Acade
 4. I understand that the course staff does not provide official help for students outside CMU. i.e., DO NOT email the course staff or create GitHub issues for course-related questions. Use the unofficial Discord server.
 I understand that if I violate the rules, I will be banned from using Gradescope.
 
-Name: xxx
+Name: xqp
 Affiliation (School/Company): ctgu
-Email: 15207208482@163.com
-GitHub ID: 3d
+Email: 15207108482@613.com
+GitHub ID: 321
 Date: 2026-01-19
 
 I understand that if I provide a fake signature, I will be banned from using Gradescope.
