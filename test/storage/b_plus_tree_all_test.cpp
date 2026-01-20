@@ -17,9 +17,9 @@
 #include <functional>
 #include <future>  // NOLINT
 #include <iostream>
+#include <list>
 #include <random>
 #include <thread>  // NOLINT
-#include <list>
 
 #include "buffer/buffer_pool_manager.h"
 
@@ -508,7 +508,7 @@ void MixTest2Call() {
   }
 }
 
-TEST(BPlusTreeTests, DISABLED_BasicInsertTest) {
+TEST(BPlusTreeTests, BasicInsertTest) {
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -552,7 +552,7 @@ TEST(BPlusTreeTests, DISABLED_BasicInsertTest) {
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_InsertTest1NoIterator) {
+TEST(BPlusTreeTests, InsertTest1NoIterator) {
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -592,7 +592,7 @@ TEST(BPlusTreeTests, DISABLED_InsertTest1NoIterator) {
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_InsertTest2) {
+TEST(BPlusTreeTests, InsertTest2) {
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -649,7 +649,7 @@ TEST(BPlusTreeTests, DISABLED_InsertTest2) {
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_DeleteTestNoIterator) {
+TEST(BPlusTreeTests, DeleteTestNoIterator) {
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -716,7 +716,7 @@ TEST(BPlusTreeTests, DISABLED_DeleteTestNoIterator) {
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_SequentialEdgeMixTest) {  // NOLINT
+TEST(BPlusTreeTests, SequentialEdgeMixTest) {  // NOLINT
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -776,7 +776,7 @@ TEST(BPlusTreeTests, DISABLED_SequentialEdgeMixTest) {  // NOLINT
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_MySequentialEdgeMixTest) {  // NOLINT
+TEST(BPlusTreeTests, MySequentialEdgeMixTest) {  // NOLINT
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -855,7 +855,7 @@ TEST(BPlusTreeTests, DISABLED_MySequentialEdgeMixTest) {  // NOLINT
   delete bpm;
 }
 
-TEST(BPlusTreeTests, DISABLED_BasicScaleTest) {  // NOLINT
+TEST(BPlusTreeTests, BasicScaleTest) {  // NOLINT
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -901,7 +901,7 @@ TEST(BPlusTreeTests, DISABLED_BasicScaleTest) {  // NOLINT
   delete bpm;
 }
 
-TEST(BPlusTreeContentionTest, DISABLED_BPlusTreeContentionBenchmark) {  // NOLINT
+TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark) {  // NOLINT
   std::cout << "This test will see how your B+ tree performance differs with and without contention." << std::endl;
   std::cout << "If your submission timeout, segfault, or didn't implement lock crabbing, we will manually deduct all "
                "concurrent test points (maximum 25)."
@@ -947,7 +947,7 @@ TEST(BPlusTreeContentionTest, DISABLED_BPlusTreeContentionBenchmark) {  // NOLIN
             << std::endl;
 }
 
-TEST(BPlusTreeContentionTest, DISABLED_BPlusTreeContentionBenchmark2) {  // NOLINT
+TEST(BPlusTreeContentionTest, BPlusTreeContentionBenchmark2) {  // NOLINT
   std::cout << "This test will see how your B+ tree performance differs with and without contention." << std::endl;
   std::cout << "If your submission timeout, segfault, or didn't implement lock crabbing, we will manually deduct all "
                "concurrent test points (maximum 25)."
@@ -993,19 +993,19 @@ TEST(BPlusTreeContentionTest, DISABLED_BPlusTreeContentionBenchmark2) {  // NOLI
             << std::endl;
 }
 
-TEST(BPlusTreeConcurrentTest, DISABLED_DeleteTest1) {  // NOLINT
+TEST(BPlusTreeConcurrentTest, DeleteTest1) {  // NOLINT
   DeleteTest1Call();
 }
 
-TEST(BPlusTreeConcurrentTest, DISABLED_InsertTest1) {  // NOLINT
+TEST(BPlusTreeConcurrentTest, InsertTest1) {  // NOLINT
   InsertTest1Call();
 }
 
-TEST(BPlusTreeConcurrentTest, DISABLED_MixTest1) {  // NOLINT
+TEST(BPlusTreeConcurrentTest, MixTest1) {  // NOLINT
   MixTest1Call();
 }
 
-TEST(BPlusTreeConcurrentTest, DISABLED_InsertTest2) {  // NOLINT
+TEST(BPlusTreeConcurrentTest, InsertTest2) {  // NOLINT
   InsertTest2Call();
 }
 
@@ -1018,32 +1018,32 @@ TEST(BPlusTreeConcurrentTest, MixTest2) {  // NOLINT
 }
 
 // 辅助函数：从list中随机选择并删除一个元素
-template<typename T>
-T RandomSelectAndRemove(std::list<T>& list, std::default_random_engine& rng) {
+template <typename T>
+T RandomSelectAndRemove(std::list<T> &list, std::default_random_engine &rng) {
   if (list.empty()) {
     throw std::runtime_error("Cannot select from empty list");
   }
-  
+
   std::uniform_int_distribution<size_t> select_dist(0, list.size() - 1);
   size_t select_index = select_dist(rng);
-  
+
   auto select_it = list.begin();
   std::advance(select_it, select_index);
   T value = *select_it;
   list.erase(select_it);
-  
+
   return value;
 }
 
 // 辅助函数：将元素插入到list的随机位置
-template<typename T>
-void RandomInsert(std::list<T>& list, const T& value, std::default_random_engine& rng) {
+template <typename T>
+void RandomInsert(std::list<T> &list, const T &value, std::default_random_engine &rng) {
   if (list.empty()) {
     list.push_back(value);
   } else {
     std::uniform_int_distribution<size_t> pos_dist(0, list.size());
     size_t insert_pos = pos_dist(rng);
-    
+
     auto insert_it = list.begin();
     std::advance(insert_it, insert_pos);
     list.insert(insert_it, value);
@@ -1051,72 +1051,64 @@ void RandomInsert(std::list<T>& list, const T& value, std::default_random_engine
 }
 
 // 辅助函数：从set中随机选择并删除一个元素
-template<typename T>
-T RandomSelectAndRemove(std::set<T>& set, std::default_random_engine& rng) {
+template <typename T>
+T RandomSelectAndRemove(std::set<T> &set, std::default_random_engine &rng) {
   if (set.empty()) {
     throw std::runtime_error("Cannot select from empty set");
   }
-  
+
   std::uniform_int_distribution<size_t> select_dist(0, set.size() - 1);
   size_t select_index = select_dist(rng);
-  
+
   auto select_it = set.begin();
   std::advance(select_it, select_index);
   T value = *select_it;
   set.erase(select_it);
-  
+
   return value;
 }
 
 // 辅助函数：将元素插入到set中（set会自动排序）
-template<typename T>
-void RandomInsert(std::set<T>& set, const T& value, std::default_random_engine& rng) {
+template <typename T>
+void RandomInsert(std::set<T> &set, const T &value, std::default_random_engine &rng) {
   set.insert(value);  // set会自动处理位置和去重
 }
 
-void CheckIterTestFun(std::set<int64_t> &keys_set,
-  std::list<int64_t> &key_in_tree,
-  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree){
-  //std::cout << "    Verifying iterator order consistency..." << std::endl;
+void CheckIterTestFun(std::set<int64_t> &keys_set, std::list<int64_t> &key_in_tree,
+                      BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree) {
+  // std::cout << "    Verifying iterator order consistency..." << std::endl;
 
   auto it_keys_set = keys_set.begin();
   auto iter_tree = tree.Begin();
   int64_t compared_count = 0;
   while (it_keys_set != keys_set.end() && iter_tree != tree.End()) {
-      const auto &pair = *iter_tree;
-      int64_t current_key = pair.first.ToString();
-      int64_t expected_key = *it_keys_set;
-      
-      // 验证键值一致
-      ASSERT_EQ(current_key, expected_key) 
-          << "Iterator key mismatch at position " << compared_count 
-          << ": expected " << expected_key << ", got " << current_key;
-      
-      // 验证 RID 值正确
-      int64_t expected_value = expected_key & 0xFFFFFFFF;
-      ASSERT_EQ(pair.second.GetSlotNum(), expected_value) 
-          << "Iterator RID value mismatch for key " << current_key;
-      
-      ++it_keys_set;
-      ++iter_tree;
-      ++compared_count;
+    const auto &pair = *iter_tree;
+    int64_t current_key = pair.first.ToString();
+    int64_t expected_key = *it_keys_set;
+
+    // 验证键值一致
+    ASSERT_EQ(current_key, expected_key) << "Iterator key mismatch at position " << compared_count << ": expected "
+                                         << expected_key << ", got " << current_key;
+
+    // 验证 RID 值正确
+    int64_t expected_value = expected_key & 0xFFFFFFFF;
+    ASSERT_EQ(pair.second.GetSlotNum(), expected_value) << "Iterator RID value mismatch for key " << current_key;
+
+    ++it_keys_set;
+    ++iter_tree;
+    ++compared_count;
   }
 
   // 验证两个迭代器都到达了末尾（长度一致）
-  ASSERT_TRUE(it_keys_set == keys_set.end()) 
-      << "Set iterator has more elements than tree iterator";
-  ASSERT_TRUE(iter_tree == tree.End()) 
-      << "Tree iterator has more elements than set iterator";
+  ASSERT_TRUE(it_keys_set == keys_set.end()) << "Set iterator has more elements than tree iterator";
+  ASSERT_TRUE(iter_tree == tree.End()) << "Tree iterator has more elements than set iterator";
 
   // 验证总数量
-  ASSERT_EQ(compared_count, keys_set.size()) 
-      << "Compared count should equal set size";
-  ASSERT_EQ(compared_count, key_in_tree.size()) 
-      << "Compared count should equal key_in_tree size";
+  ASSERT_EQ(compared_count, keys_set.size()) << "Compared count should equal set size";
+  ASSERT_EQ(compared_count, key_in_tree.size()) << "Compared count should equal key_in_tree size";
 }
 
-void CheckInTree(  std::list<int64_t> &key_in_tree,
-  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree){
+void CheckInTree(std::list<int64_t> &key_in_tree, BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree) {
   GenericKey<8> index_key;
   std::vector<RID> rids;
 
@@ -1131,8 +1123,7 @@ void CheckInTree(  std::list<int64_t> &key_in_tree,
   }
 }
 
-void CheckOutTree(  std::list<int64_t> &key_out_tree,
-  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree){
+void CheckOutTree(std::list<int64_t> &key_out_tree, BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree) {
   GenericKey<8> index_key;
   std::vector<RID> rids;
 
@@ -1142,16 +1133,10 @@ void CheckOutTree(  std::list<int64_t> &key_out_tree,
     bool found = tree.GetValue(index_key, &rids);
     ASSERT_FALSE(found) << "Key " << tkey << " should not exist in tree (in key_out_tree)";
   }
-
 }
 
-void RunMyTest(std::default_random_engine& rng,
-BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree,
-int64_t &insert_scale_per_iter,
-int64_t &del_scale_per_iter,
-int64_t &scale,
-int64_t &iter_nums
-){
+void RunMyTest(std::default_random_engine &rng, BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree,
+               int64_t &insert_scale_per_iter, int64_t &del_scale_per_iter, int64_t &scale, int64_t &iter_nums) {
   GenericKey<8> index_key;
   RID rid;
   std::vector<RID> rids;
@@ -1160,7 +1145,7 @@ int64_t &iter_nums
 
   // 初始化两个列表
   std::list<int64_t> key_out_tree;  // 可插入的键列表
-  std::list<int64_t> key_in_tree;  // 可删除的键列表
+  std::list<int64_t> key_in_tree;   // 可删除的键列表
 
   // 初始状态：所有键都可以插入，没有键可以删除
   // key_in_tree 初始为空
@@ -1172,12 +1157,11 @@ int64_t &iter_nums
   std::set<int64_t> keys_set;
 
   for (int64_t iter = 0; iter < iter_nums; iter++) {
-
     // === 插入阶段 ===
     if (!key_out_tree.empty()) {
       // 计算实际要插入的数量
       int64_t to_insert = std::min(insert_scale_per_iter, static_cast<int64_t>(key_out_tree.size()));
-      
+
       // 插入
       for (int64_t i = 0; i < to_insert; i++) {
         // 从 key_out_tree 中随机选择并删除一个键
@@ -1192,9 +1176,9 @@ int64_t &iter_nums
         // 插入
         keys_set.insert(mkey);
         // 验证
-        CheckIterTestFun(keys_set, key_in_tree,tree);
+        CheckIterTestFun(keys_set, key_in_tree, tree);
       }
-      
+
       // 插入了的 应该在树中
       CheckInTree(key_in_tree, tree);
 
@@ -1202,18 +1186,17 @@ int64_t &iter_nums
       CheckOutTree(key_out_tree, tree);
 
       // 验证两个列表的总大小等于 scale
-      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) 
-      << "Total keys in both lists should equal scale";
+      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) << "Total keys in both lists should equal scale";
 
       // 迭代器验证：比较 B+ 树迭代器顺序与 set 顺序
-      CheckIterTestFun(keys_set, key_in_tree, tree);    
+      CheckIterTestFun(keys_set, key_in_tree, tree);
     }
-    
+
     // === 删除阶段 ===
     if (!key_in_tree.empty()) {
       // 计算实际要删除的数量
       int64_t to_delete = std::min(del_scale_per_iter, static_cast<int64_t>(key_in_tree.size()));
-      
+
       // 删除
       for (int64_t i = 0; i < to_delete; i++) {
         // 从 key_in_tree 中随机选择并删除一个键
@@ -1229,67 +1212,54 @@ int64_t &iter_nums
       }
 
       // 插入了的 应该在树中
-      CheckInTree(key_in_tree,tree);
+      CheckInTree(key_in_tree, tree);
 
       // 验证 key_out_tree 中的所有键都不在树中
-      CheckOutTree(key_out_tree,tree);
+      CheckOutTree(key_out_tree, tree);
 
       // 验证两个列表的总大小等于 scale
-      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) 
-      << "Total keys in both lists should equal scale";
+      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) << "Total keys in both lists should equal scale";
 
       // 迭代器验证：比较 B+ 树迭代器顺序与 set 顺序
-      CheckIterTestFun(keys_set, key_in_tree , tree);
+      CheckIterTestFun(keys_set, key_in_tree, tree);
     }
-    
   }
 }
 
-void CheckIterTestFunOrder(std::list<int64_t> &key_in_tree,
-  BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree){
-  //std::cout << "    Verifying iterator order consistency..." << std::endl;
+void CheckIterTestFunOrder(std::list<int64_t> &key_in_tree, BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree) {
+  // std::cout << "    Verifying iterator order consistency..." << std::endl;
 
   auto it_keys_list = key_in_tree.begin();
   auto iter_tree = tree.Begin();
   int64_t compared_count = 0;
   while (it_keys_list != key_in_tree.end() && iter_tree != tree.End()) {
-      const auto &pair = *iter_tree;
-      int64_t current_key = pair.first.ToString();
-      int64_t expected_key = *it_keys_list;
-      
-      // 验证键值一致
-      ASSERT_EQ(current_key, expected_key) 
-          << "Iterator key mismatch at position " << compared_count 
-          << ": expected " << expected_key << ", got " << current_key;
-      
-      // 验证 RID 值正确
-      int64_t expected_value = expected_key & 0xFFFFFFFF;
-      ASSERT_EQ(pair.second.GetSlotNum(), expected_value) 
-          << "Iterator RID value mismatch for key " << current_key;
-      
-      ++it_keys_list;
-      ++iter_tree;
-      ++compared_count;
+    const auto &pair = *iter_tree;
+    int64_t current_key = pair.first.ToString();
+    int64_t expected_key = *it_keys_list;
+
+    // 验证键值一致
+    ASSERT_EQ(current_key, expected_key) << "Iterator key mismatch at position " << compared_count << ": expected "
+                                         << expected_key << ", got " << current_key;
+
+    // 验证 RID 值正确
+    int64_t expected_value = expected_key & 0xFFFFFFFF;
+    ASSERT_EQ(pair.second.GetSlotNum(), expected_value) << "Iterator RID value mismatch for key " << current_key;
+
+    ++it_keys_list;
+    ++iter_tree;
+    ++compared_count;
   }
 
   // 验证两个迭代器都到达了末尾（长度一致）
-  ASSERT_TRUE(it_keys_list == key_in_tree.end()) 
-      << "Set iterator has more elements than tree iterator";
-  ASSERT_TRUE(iter_tree == tree.End()) 
-      << "Tree iterator has more elements than set iterator";
+  ASSERT_TRUE(it_keys_list == key_in_tree.end()) << "Set iterator has more elements than tree iterator";
+  ASSERT_TRUE(iter_tree == tree.End()) << "Tree iterator has more elements than set iterator";
 
   // 验证总数量
-  ASSERT_EQ(compared_count, key_in_tree.size()) 
-      << "Compared count should equal key_in_tree size";
+  ASSERT_EQ(compared_count, key_in_tree.size()) << "Compared count should equal key_in_tree size";
 }
 
-void RunMyTestOrder(std::default_random_engine& rng,
-BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree,
-int64_t &insert_scale_per_iter,
-int64_t &del_scale_per_iter,
-int64_t &scale,
-int64_t &iter_nums
-){
+void RunMyTestOrder(std::default_random_engine &rng, BPlusTree<GenericKey<8>, RID, GenericComparator<8>> &tree,
+                    int64_t &insert_scale_per_iter, int64_t &del_scale_per_iter, int64_t &scale, int64_t &iter_nums) {
   GenericKey<8> index_key;
   RID rid;
   std::vector<RID> rids;
@@ -1298,7 +1268,7 @@ int64_t &iter_nums
 
   // 初始化两个列表
   std::list<int64_t> key_out_tree;  // 可插入的键列表
-  std::list<int64_t> key_in_tree;  // 可删除的键列表
+  std::list<int64_t> key_in_tree;   // 可删除的键列表
 
   // 初始状态：所有键都可以插入，没有键可以删除
   // key_in_tree 初始为空
@@ -1307,12 +1277,11 @@ int64_t &iter_nums
   }
 
   for (int64_t iter = 0; iter < iter_nums; iter++) {
-
     // === 插入阶段 ===
     if (!key_out_tree.empty()) {
       // 计算实际要插入的数量
       int64_t to_insert = std::min(insert_scale_per_iter, static_cast<int64_t>(key_out_tree.size()));
-      
+
       // 插入
       for (int64_t i = 0; i < to_insert; i++) {
         // 从 key_out_tree 中随机选择并删除一个键
@@ -1326,9 +1295,9 @@ int64_t &iter_nums
         // 将键添加到 key_in_tree 的随机位置
         key_in_tree.push_front(mkey);
         // 验证
-        CheckIterTestFunOrder(key_in_tree,tree);
+        CheckIterTestFunOrder(key_in_tree, tree);
       }
-      
+
       // 插入了的 应该在树中
       CheckInTree(key_in_tree, tree);
 
@@ -1336,18 +1305,17 @@ int64_t &iter_nums
       CheckOutTree(key_out_tree, tree);
 
       // 验证两个列表的总大小等于 scale
-      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) 
-      << "Total keys in both lists should equal scale";
+      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) << "Total keys in both lists should equal scale";
 
       // 迭代器验证：比较 B+ 树迭代器顺序与 set 顺序
-      CheckIterTestFunOrder(key_in_tree, tree);    
+      CheckIterTestFunOrder(key_in_tree, tree);
     }
-    
+
     // === 删除阶段 ===
     if (!key_in_tree.empty()) {
       // 计算实际要删除的数量
       int64_t to_delete = std::min(del_scale_per_iter, static_cast<int64_t>(key_in_tree.size()));
-      
+
       // 删除
       for (int64_t i = 0; i < to_delete; i++) {
         // 从 key_in_tree 中随机选择并删除一个键
@@ -1359,27 +1327,25 @@ int64_t &iter_nums
         // 将键添加到 key_out_tree 的随机位置
         key_out_tree.push_back(mkey);
         // 此处有bug
-        CheckIterTestFunOrder( key_in_tree, tree);
+        CheckIterTestFunOrder(key_in_tree, tree);
       }
 
       // 插入了的 应该在树中
-      CheckInTree(key_in_tree,tree);
+      CheckInTree(key_in_tree, tree);
 
       // 验证 key_out_tree 中的所有键都不在树中
-      CheckOutTree(key_out_tree,tree);
+      CheckOutTree(key_out_tree, tree);
 
       // 验证两个列表的总大小等于 scale
-      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) 
-      << "Total keys in both lists should equal scale";
+      ASSERT_EQ(key_out_tree.size() + key_in_tree.size(), scale) << "Total keys in both lists should equal scale";
 
       // 迭代器验证：比较 B+ 树迭代器顺序与 set 顺序
-      CheckIterTestFunOrder(key_in_tree , tree);
+      CheckIterTestFunOrder(key_in_tree, tree);
     }
-    
   }
 }
 
-TEST(BPlusTreeTests, DISABLED_MyMixScaleTest0) {  // NOLINT
+TEST(BPlusTreeTests, MyMixScaleTest0) {  // NOLINT
   // create KeyComparator and index schema
   auto key_schema = ParseCreateStatement("a bigint");
   GenericComparator<8> comparator(key_schema.get());
@@ -1388,14 +1354,14 @@ TEST(BPlusTreeTests, DISABLED_MyMixScaleTest0) {  // NOLINT
   auto *bpm = new BufferPoolManager(30, disk_manager.get());
 
   // 测试参数
-  constexpr int64_t unit = 100;                       // 单位
-  constexpr int64_t ins_cof = 1;    
-  constexpr int64_t del_cof = 1;                   
-  
-  int64_t iter_nums = 1;                    // 每个配置的迭代次数
-  int64_t insert_scale_per_iter = ins_cof*unit;   // 每次迭代尝试插入的键数量
-  int64_t del_scale_per_iter = del_cof*unit;      // 每次迭代尝试删除的键数量
-  int64_t scale = (ins_cof+del_cof)*iter_nums*unit;   // 键值范围：1-inf
+  constexpr int64_t unit = 100;  // 单位
+  constexpr int64_t ins_cof = 1;
+  constexpr int64_t del_cof = 1;
+
+  int64_t iter_nums = 1;                                   // 每个配置的迭代次数
+  int64_t insert_scale_per_iter = ins_cof * unit;          // 每次迭代尝试插入的键数量
+  int64_t del_scale_per_iter = del_cof * unit;             // 每次迭代尝试删除的键数量
+  int64_t scale = (ins_cof + del_cof) * iter_nums * unit;  // 键值范围：1-inf
 
   // 使用固定种子保证可复现
   uint32_t seed = 12345;
@@ -1403,21 +1369,18 @@ TEST(BPlusTreeTests, DISABLED_MyMixScaleTest0) {  // NOLINT
 
   for (int leaf_max_size = 2; leaf_max_size <= 5; leaf_max_size++) {
     for (int internal_max_size = 3; internal_max_size <= 5; internal_max_size++) {
-      std::cout << "Testing leaf_max_size=" << leaf_max_size 
-            << ", internal_max_size=" << internal_max_size << std::endl;
+      std::cout << "Testing leaf_max_size=" << leaf_max_size << ", internal_max_size=" << internal_max_size
+                << std::endl;
       // allocate header_page
       page_id_t page_id = bpm->NewPage();
-      BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm,
-                                                            comparator, leaf_max_size, internal_max_size);
-      RunMyTestOrder(rng,tree,insert_scale_per_iter,
-        del_scale_per_iter,scale,iter_nums);
-
+      BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, leaf_max_size,
+                                                               internal_max_size);
+      RunMyTestOrder(rng, tree, insert_scale_per_iter, del_scale_per_iter, scale, iter_nums);
     }
   }
 
   delete bpm;
 }
-
 
 TEST(BPlusTreeTests, MyMixScaleTest1) {  // NOLINT
   // create KeyComparator and index schema
@@ -1428,30 +1391,28 @@ TEST(BPlusTreeTests, MyMixScaleTest1) {  // NOLINT
   auto *bpm = new BufferPoolManager(30, disk_manager.get());
 
   // 测试参数
-  constexpr int64_t unit = 100;                       // 单位
-  constexpr int64_t ins_cof = 1;    
-  constexpr int64_t del_cof = 1;                   
-  
-  int64_t iter_nums = 1;                    // 每个配置的迭代次数
-  int64_t insert_scale_per_iter = ins_cof*unit;   // 每次迭代尝试插入的键数量
-  int64_t del_scale_per_iter = del_cof*unit;      // 每次迭代尝试删除的键数量
-  int64_t scale = (ins_cof+del_cof)*iter_nums*unit;   // 键值范围：1-inf
+  constexpr int64_t unit = 100;  // 单位
+  constexpr int64_t ins_cof = 1;
+  constexpr int64_t del_cof = 1;
+
+  int64_t iter_nums = 1;                                   // 每个配置的迭代次数
+  int64_t insert_scale_per_iter = ins_cof * unit;          // 每次迭代尝试插入的键数量
+  int64_t del_scale_per_iter = del_cof * unit;             // 每次迭代尝试删除的键数量
+  int64_t scale = (ins_cof + del_cof) * iter_nums * unit;  // 键值范围：1-inf
 
   // 使用固定种子保证可复现
   uint32_t seed = 12345;
   auto rng = std::default_random_engine{seed};
 
-  for (int leaf_max_size = 2; leaf_max_size <= 2; leaf_max_size++) {
-    for (int internal_max_size = 3; internal_max_size <= 3; internal_max_size++) {
-      std::cout << "Testing leaf_max_size=" << leaf_max_size 
-            << ", internal_max_size=" << internal_max_size << std::endl;
+  for (int leaf_max_size = 2; leaf_max_size <= 5; leaf_max_size++) {
+    for (int internal_max_size = 3; internal_max_size <= 5; internal_max_size++) {
+      std::cout << "Testing leaf_max_size=" << leaf_max_size << ", internal_max_size=" << internal_max_size
+                << std::endl;
       // allocate header_page
       page_id_t page_id = bpm->NewPage();
-      BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm,
-                                                            comparator, leaf_max_size, internal_max_size);
-      RunMyTest(rng,tree,insert_scale_per_iter,
-        del_scale_per_iter,scale,iter_nums);
-
+      BPlusTree<GenericKey<8>, RID, GenericComparator<8>> tree("foo_pk", page_id, bpm, comparator, leaf_max_size,
+                                                               internal_max_size);
+      RunMyTest(rng, tree, insert_scale_per_iter, del_scale_per_iter, scale, iter_nums);
     }
   }
 

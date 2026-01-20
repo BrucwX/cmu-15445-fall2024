@@ -52,7 +52,7 @@ auto BPLUSTREE_TYPE::GetValue(const KeyType &key, std::vector<ValueType> *result
 
   FindLeafReadOptimistic(ctx, tree_le_page, key);
   // 如果树是空的
-  if ( ctx.root_page_id_ == INVALID_PAGE_ID || tree_le_page == nullptr) {
+  if (ctx.root_page_id_ == INVALID_PAGE_ID || tree_le_page == nullptr) {
     return false;
   }
 
@@ -164,7 +164,7 @@ auto BPLUSTREE_TYPE::Begin() -> INDEXITERATOR_TYPE {
   Context ctx;
   // header page 上 读锁
   auto header_page = std::make_optional(bpm_->ReadPage(header_page_id_));
-  
+
   // 取 root 页面 id
   ctx.root_page_id_ = header_page->As<BPlusTreeHeaderPage>()->root_page_id_;
   if (ctx.root_page_id_ == INVALID_PAGE_ID) {
@@ -862,7 +862,7 @@ void BPLUSTREE_TYPE::DeleteDirect(BPlusTreePage *bp, const int &idx) {
   } else {
     auto *ip1 = static_cast<InternalPage *>(bp);
     int m1 = ip1->GetSize();
-    int n1 = m1-1;
+    int n1 = m1 - 1;
     for (int i = idx; i < n1; i++) {
       ip1->SetKeyAt(i, ip1->KeyAt(i + 1));
       ip1->SetValueAt(i, ip1->ValueAt(i + 1));
@@ -878,7 +878,7 @@ auto BPLUSTREE_TYPE::DeleteOptimistic(const KeyType &key) -> DeleteStatus {
   LeafPage *l = nullptr;
   // 以乐观锁方式找到叶节点
   FindLeafOptimistic(ctx, l, key);
-  
+
   if (l->GetSize() == l->GetMinSize()) {
     return DeleteStatus::BELOW_MIN;
   }
@@ -1188,7 +1188,7 @@ void BPLUSTREE_TYPE::BorrowDirect(BPlusTreePage *l, BPlusTreePage *r, InternalPa
       m0++;
       c0->SetSize(m0);
       // 父节点下垂调整子节点
-      c0->SetKeyAt(m0, p->KeyAt(mid+1));
+      c0->SetKeyAt(m0, p->KeyAt(mid + 1));
       c0->SetValueAt(m0, c1->ValueAt(0));
       // 父节点也要更新
       p->SetKeyAt(mid + 1, c1->KeyAt(1));
